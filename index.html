@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>雙人對決</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Noto+Sans+TC:wght@500;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1c0f17;--ink:#fbeee2;--soft:#c9a9b4;--acc:#ffcf3f;--red:#ff5a36;--blue:#3aa0ff;--panel:#2a1621}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC",system-ui,sans-serif}
+header{padding:14px max(4vw,16px) 6px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+h1{margin:0;font:400 clamp(28px,5vw,44px)/1.05 "Russo One","Noto Sans TC",sans-serif;letter-spacing:.02em}
+h1 b{color:var(--acc);font-weight:400}
+header p{margin:0;color:var(--soft)}
+main{padding:0 max(4vw,16px) 24px;max-width:1240px;margin:0 auto}
+.cab{position:relative;border-radius:18px;padding:10px;background:linear-gradient(#3a1d2c,#24121b);box-shadow:0 0 0 2px #4b2638,0 18px 40px #0008}
+canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:10px;background:#000;touch-action:none}
+.ov{position:absolute;inset:10px;border-radius:10px;display:grid;place-items:center;background:#1c0f17e6;padding:16px;overflow:auto}
+.ov[hidden]{display:none}
+.card{width:min(560px,100%);display:grid;gap:14px}
+.card h2{margin:0;font:400 28px/1.1 "Russo One","Noto Sans TC",sans-serif}
+label{display:grid;gap:4px;color:var(--soft);font-size:14px}
+input{font:16px "Noto Sans TC",sans-serif;padding:10px 12px;border-radius:10px;border:2px solid #4b2638;background:#12090e;color:var(--ink);min-height:44px}
+input:focus,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1 1 160px}
+button{font:700 16px "Noto Sans TC",sans-serif;min-height:44px;padding:10px 14px;border-radius:12px;border:0;cursor:pointer;background:#4b2638;color:var(--ink)}
+button.go{background:var(--acc);color:#2a1300}
+button:disabled{opacity:.45;cursor:default}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pick button{display:flex;align-items:center;gap:10px;justify-content:center;border:3px solid transparent}
+.pick button[aria-pressed=true]{border-color:var(--acc)}
+.dot{width:18px;height:18px;border-radius:50%}
+.note{color:var(--soft);font-size:14px;margin:0}
+.link{display:flex;gap:8px}
+.link input{flex:1}
+#status{margin:10px 2px 0;min-height:24px;color:var(--soft)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.keys{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--soft);font-size:14px;margin-top:12px}
+kbd{font:700 13px "Russo One",monospace;background:#3a1d2c;border-radius:6px;padding:2px 7px;color:var(--ink)}
+.pad{display:none;margin-top:12px;grid-template-columns:repeat(3,64px) 1fr repeat(2,64px);gap:8px;align-items:center;user-select:none;-webkit-user-select:none}
+.pad button{min-height:56px;padding:0;font-size:15px;touch-action:none}
+.pad .act{background:#5c2a40}
+@media (pointer:coarse){.pad{display:grid}.keys{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>雙人<b>對決</b></h1>
+  <p>開一個房間，把連結傳給朋友，連線對打。</p>
+</header>
+<main>
+  <div class="cab">
+    <canvas id="cv" width="960" height="540"></canvas>
+    <div class="ov" id="lobby">
+      <div class="card">
+        <h2>選擇角色</h2>
+        <label>你的名字<input id="nm" maxlength="10" placeholder="例如：偲宇"></label>
+        <div class="pick" id="pick">
+          <button type="button" data-c="blaze" aria-pressed="true"><span class="dot" style="background:var(--red)"></span>炎（火焰）</button>
+          <button type="button" data-c="frost" aria-pressed="false"><span class="dot" style="background:var(--blue)"></span>霜（冰霜）</button>
+        </div>
+        <div class="row">
+          <button class="go" id="host" type="button">開新房間</button>
+          <button id="bot" type="button">對電腦練習</button>
+        </div>
+        <div class="row">
+          <label>或輸入朋友的房間代碼<input id="code" maxlength="6" placeholder="例如：K7Q2"></label>
+        </div>
+        <button id="join" type="button">加入房間</button>
+        <p class="note" id="netnote"></p>
+      </div>
+    </div>
+    <div class="ov" id="wait" hidden>
+      <div class="card">
+        <h2>等待朋友加入…</h2>
+        <p class="note">房間代碼</p>
+        <p style="margin:0;font:400 44px/1 'Russo One',monospace;color:var(--acc)" id="wcode"></p>
+        <p class="note">把下面的連結傳給朋友，他打開就會直接進來：</p>
+        <div class="link"><input id="wlink" readonly><button id="copy" type="button">複製</button></div>
+        <button id="cancel" type="button">取消</button>
+      </div>
+    </div>
+  </div>
+  <p id="status"></p>
+  <div class="bar">
+    <button id="again" type="button" hidden class="go">再來一局</button>
+    <button id="leave" type="button" hidden>回到大廳</button>
+  </div>
+  <div class="keys">
+    <span><kbd>A</kbd><kbd>D</kbd> 移動</span>
+    <span><kbd>W</kbd> 跳</span>
+    <span><kbd>J</kbd> 普攻</span>
+    <span><kbd>K</kbd> 氣功彈</span>
+    <span><kbd>L</kbd> 護盾</span>
+    <span><kbd>I</kbd> 大招（能量滿）</span>
+  </div>
+  <div class="pad" id="pad">
+    <button data-k="l">◀</button><button data-k="u">▲</button><button data-k="r">▶</button>
+    <span></span>
+    <button class="act" data-k="j">攻</button><button class="act" data-k="k">彈</button>
+    <span></span><span></span><span></span><span></span>
+    <button class="act" data-k="s">盾</button><button class="act" data-k="i">招</button>
+  </div>
+</main>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+// ---------- 常數 ----------
+const W = 960, H = 540, G = 440, GRAV = 1800, MAXHP = 100;
+const CH = {
+  blaze: { n: '炎', main: '#ff5a36', dark: '#9c1e0c', fx: '#ffb02e', glow: '#ffe08a' },
+  frost: { n: '霜', main: '#3aa0ff', dark: '#11458f', fx: '#7ff0ff', glow: '#e6fbff' }
+};
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+// ---------- 狀態 ----------
+let mode = null;          // null | 'bot' | 'net'
+let side = 0;             // 0 = 左邊, 1 = 右邊
+let peer = null, conn = null, isHost = false;
+let myChar = 'blaze';
+let startT = 0, seen = 0, lastSend = 0;
+const sparks = [];
+
+function mk(c, name) {
+  return { x: 0, y: G, vx: 0, vy: 0, face: 1, atk: 0, atkHit: false, cdJ: 0, cdK: 0, cdL: 0,
+    shield: 0, beam: 0, hurt: 0, en: 0, dealt: 0, hitSeq: 0, hitDir: 1, proj: [], char: c,
+    name: name, round: 1, walk: 0 };
+}
+let me = mk('blaze', '我');
+let op = null;            // 對手（電腦或連線的朋友）
+
+// 對手造成的傷害：連線時只算同一局的
+const dealtBy = f => (f === op && mode === 'net' && op.round !== me.round) ? 0 : f.dealt;
+const hp = f => Math.max(0, MAXHP - dealtBy(f === me ? op : me));
+const over = () => op && (hp(me) <= 0 || hp(op) <= 0);
+
+// ---------- 輸入 ----------
+const held = {}, pressed = {};
+const KM = { a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r', w: 'u', arrowup: 'u', ' ': 'u',
+  j: 'j', z: 'j', k: 'k', x: 'k', l: 's', c: 's', i: 'i', v: 'i' };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = KM[e.key.toLowerCase()];
+  if (!k) return;
+  if (mode) e.preventDefault();
+  if (!e.repeat) pressed[k] = true;
+  held[k] = true;
+});
+addEventListener('keyup', e => { const k = KM[e.key.toLowerCase()]; if (k) held[k] = false; });
+addEventListener('blur', () => { for (const k in held) held[k] = false; });
+for (const b of $('pad').querySelectorAll('button')) {
+  const k = b.dataset.k;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); held[k] = true; pressed[k] = true; b.setPointerCapture(e.pointerId); });
+  const up = () => held[k] = false;
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+}
+const myInput = () => ({ l: held.l, r: held.r, u: held.u, j: pressed.j, k: pressed.k, s: pressed.s, i: pressed.i });
+
+// ---------- 遊戲邏輯 ----------
+function spawn(f, s) { f.x = s ? W - 220 : 220; f.y = G; f.vx = f.vy = 0; f.face = s ? -1 : 1; }
+
+function resetRound(r) {
+  me.round = r; me.dealt = 0; me.hitSeq = 0; me.en = 0; me.proj = []; me.atk = 0;
+  me.cdJ = me.cdK = me.cdL = me.shield = me.beam = me.hurt = 0;
+  spawn(me, side); seen = 0; startT = performance.now();
+  if (mode === 'bot') {
+    Object.assign(op, mk(op.char, op.name)); spawn(op, 1);
+  }
+  $('again').hidden = true;
+}
+
+function knock(f, dir) {
+  f.vx = dir * 380; f.vy = -240; f.hurt = .28; f.en = Math.min(100, f.en + 6);
+  sparks.push({ x: f.x, y: f.y - 75, t: 0, c: CH[f.char].glow });
+}
+
+function deal(a, t, dmg, dir) {
+  if (over()) return;
+  const d = Math.round(dmg * (t.shield > 0 ? .25 : 1));
+  a.dealt += d; a.hitSeq++; a.hitDir = dir; a.en = Math.min(100, a.en + 10);
+  if (t !== op || mode === 'bot') knock(t, dir);
+  else sparks.push({ x: t.x, y: t.y - 75, t: 0, c: CH[t.char].glow });
+}
+
+function step(f, inp, t, dt) {
+  for (const k of ['cdJ', 'cdK', 'cdL', 'shield', 'beam', 'hurt']) f[k] = Math.max(0, f[k] - dt);
+  const live = hp(f) > 0 && !over() && performance.now() - startT > 900;
+  const ground = f.y >= G;
+  let mv = 0;
+  if (live && f.atk <= 0) { if (inp.l) mv -= 1; if (inp.r) mv += 1; }
+  if (f.hurt > 0) f.vx *= .9; else f.vx = mv * 270;
+  if (mv) f.face = mv; else if (t && f.atk <= 0 && ground) f.face = t.x >= f.x ? 1 : -1;
+  if (live && inp.u && ground) f.vy = -660;
+  f.vy += GRAV * dt; f.x += f.vx * dt; f.y += f.vy * dt;
+  if (f.y >= G) { f.y = G; f.vy = 0; }
+  f.x = Math.max(40, Math.min(W - 40, f.x));
+  if (mv && ground) f.walk += dt * 11; else f.walk = 0;
+  if (f.atk > 0) {
+    f.atk -= dt;
+    const e = .3 - f.atk;
+    if (t && !f.atkHit && e > .08 && e < .2 && Math.abs(t.x - (f.x + f.face * 55)) < 52 && Math.abs(t.y - f.y) < 90) {
+      f.atkHit = true; deal(f, t, 8, f.face);
+    }
+  }
+  for (const p of f.proj) {
+    p.x += p.d * 560 * dt;
+    if (t && !p.dead && Math.abs(p.x - t.x) < 34 && Math.abs(p.y - (t.y - 70)) < 62) { p.dead = true; deal(f, t, 12, p.d); }
+  }
+  f.proj = f.proj.filter(p => !p.dead && p.x > -40 && p.x < W + 40);
+  if (!live) return;
+  if (inp.j && f.cdJ <= 0 && f.atk <= 0) { f.atk = .3; f.atkHit = false; f.cdJ = .4; }
+  if (inp.k && f.cdK <= 0) { f.cdK = 1.6; f.proj.push({ x: f.x + f.face * 40, y: f.y - 72, d: f.face }); }
+  if (inp.s && f.cdL <= 0) { f.shield = 1.1; f.cdL = 4; }
+  if (inp.i && f.en >= 100) {
+    f.en = 0; f.beam = .4;
+    if (t && (t.x - f.x) * f.face > 0 && Math.abs(t.y - f.y) < 130) deal(f, t, 22, f.face);
+  }
+}
+
+// 電腦對手
+let botT = 0;
+function botInput(b, dt) {
+  botT -= dt;
+  const dx = me.x - b.x, dist = Math.abs(dx), inp = {};
+  if (dist > 75) { inp[dx > 0 ? 'r' : 'l'] = true; }
+  else if (Math.random() < .02) { inp[dx > 0 ? 'l' : 'r'] = true; }
+  if (dist < 85 && Math.random() < .06) inp.j = true;
+  if (dist > 220 && Math.random() < .02) inp.k = true;
+  if (me.atk > 0 && dist < 110 && Math.random() < .04) inp.s = true;
+  if (me.proj.some(p => Math.abs(p.x - b.x) < 160 && (b.x - p.x) * p.d > 0) && Math.random() < .08) inp.u = true;
+  if (b.en >= 100 && dist < 500) inp.i = true;
+  return inp;
+}
+
+// ---------- 連線（PeerJS，點對點） ----------
+const PFX = 'twduel-k3v6-';
+const rnd = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random() * 32 | 0]).join('');
+if (!window.Peer) $('netnote').textContent = '連線元件載入失敗，目前只能對電腦練習。';
+
+function status(t) { $('status').textContent = t; }
+
+function wire(c) {
+  conn = c;
+  c.on('open', () => {
+    $('wait').hidden = true; $('lobby').hidden = true;
+    mode = 'net'; op = mk(myChar === 'blaze' ? 'frost' : 'blaze', '對手'); op.round = 1;
+    op.tx = op.x; side = isHost ? 0 : 1;
+    resetRound(1); $('leave').hidden = false;
+    status('已連線！');
+    send(true);
+  });
+  c.on('data', d => {
+    if (!d || d.t !== 's' || !op) return;
+    const s = d.s;
+    if (typeof s.x !== 'number') return;
+    op.tx = s.x; op.y = s.y; op.face = s.f; op.atk = s.a; op.shield = s.sh; op.beam = s.b;
+    op.en = s.en; op.dealt = s.dl; op.hitSeq = s.hs; op.hitDir = s.hd; op.round = s.r;
+    op.char = CH[s.c] ? s.c : op.char; op.name = String(s.n || '對手').slice(0, 10);
+    op.proj = (s.p || []).map(p => ({ x: p[0], y: p[1], d: p[2] })); op.pt = performance.now();
+    if (op.x === 0) op.x = s.x;
+    if (op.round > me.round) resetRound(op.round);
+    if (op.round === me.round && op.hitSeq > seen) { seen = op.hitSeq; knock(me, op.hitDir); }
+  });
+  c.on('close', () => { status('朋友離線了。'); toLobby(); });
+  c.on('error', () => status('連線出錯了。'));
+}
+
+function send(force) {
+  if (!conn || !conn.open) return;
+  const now = performance.now();
+  if (!force && now - lastSend < 33) return;
+  lastSend = now;
+  const r = v => Math.round(v * 10) / 10;
+  conn.send({ t: 's', s: { x: r(me.x), y: r(me.y), f: me.face, a: r(me.atk), sh: r(me.shield), b: r(me.beam),
+    en: Math.round(me.en), dl: me.dealt, hs: me.hitSeq, hd: me.hitDir, r: me.round, c: me.char, n: me.name,
+    p: me.proj.map(p => [r(p.x), r(p.y), p.d]) } });
+}
+
+function host() {
+  if (!window.Peer) return;
+  const code = rnd(); isHost = true;
+  peer = new Peer(PFX + code);
+  status('建立房間中…');
+  peer.on('open', () => {
+    $('lobby').hidden = true; $('wait').hidden = false;
+    $('wcode').textContent = code;
+    $('wlink').value = location.origin + location.pathname + '#' + code;
+    status('');
+  });
+  peer.on('connection', c => { if (conn) { c.close(); return; } wire(c); });
+  peer.on('error', e => { status(e.type === 'unavailable-id' ? '代碼撞到了，請再按一次「開新房間」。' : '無法建立房間：' + e.type); });
+}
+
+function join(code) {
+  if (!window.Peer) return;
+  code = code.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,6}$/.test(code)) { status('請輸入 4 碼的房間代碼。'); return; }
+  isHost = false;
+  peer = new Peer();
+  status('連線中…');
+  peer.on('open', () => {
+    const c = peer.connect(PFX + code, { reliable: false, serialization: 'json' });
+    wire(c);
+    setTimeout(() => { if (!conn || !conn.open) status('連不上，請確認代碼，或請朋友重開房間。'); }, 9000);
+  });
+  peer.on('error', e => status(e.type === 'peer-unavailable' ? '找不到這個房間，請確認代碼。' : '連線失敗：' + e.type));
+}
+
+function toLobby() {
+  mode = null; op = null;
+  try { conn && conn.close(); } catch (e) {}
+  try { peer && peer.destroy(); } catch (e) {}
+  conn = null; peer = null;
+  $('lobby').hidden = false; $('wait').hidden = true; $('again').hidden = true; $('leave').hidden = true;
+  if (location.hash) history.replaceState(null, '', location.pathname);
+}
+
+// ---------- 大廳按鈕 ----------
+function setup() {
+  me = mk(myChar, ($('nm').value.trim() || '我').slice(0, 10));
+  try { localStorage.setItem('duel', JSON.stringify({ n: $('nm').value, c: myChar })); } catch (e) {}
+}
+for (const b of $('pick').querySelectorAll('button')) b.addEventListener('click', () => {
+  myChar = b.dataset.c;
+  for (const x of $('pick').querySelectorAll('button')) x.setAttribute('aria-pressed', x === b);
+});
+$('bot').addEventListener('click', () => {
+  setup(); mode = 'bot'; side = 0;
+  op = mk(myChar === 'blaze' ? 'frost' : 'blaze', '電腦');
+  $('lobby').hidden = true; $('leave').hidden = false; resetRound(1); status('練習模式');
+});
+$('host').addEventListener('click', () => { setup(); host(); });
+$('join').addEventListener('click', () => { setup(); join($('code').value); });
+$('cancel').addEventListener('click', () => { status(''); toLobby(); });
+$('leave').addEventListener('click', () => { status(''); toLobby(); });
+$('again').addEventListener('click', () => { resetRound(me.round + 1); send(true); });
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('wlink').value); $('copy').textContent = '已複製'; }
+  catch (e) { $('wlink').select(); }
+});
+try {
+  const s = JSON.parse(localStorage.getItem('duel') || '{}');
+  if (s.n) $('nm').value = s.n;
+  if (CH[s.c]) $('pick').querySelector(`[data-c=${s.c}]`).click();
+} catch (e) {}
+if (/^#[A-Za-z0-9]{4,6}$/.test(location.hash)) {
+  $('code').value = location.hash.slice(1);
+  status('朋友邀請你加入房間 ' + location.hash.slice(1).toUpperCase() + '，選好角色後按「加入房間」。');
+}
+
+// ---------- 畫面 ----------
+const town = Array.from({ length: 22 }, (_, i) => ({ x: i * 48 - 20, w: 40 + (i * 37) % 30, h: 70 + (i * 53) % 110 }));
+function bg() {
+  const g = ctx.createLinearGradient(0, 0, 0, G);
+  g.addColorStop(0, '#2b0f3a'); g.addColorStop(.55, '#8f2a4c'); g.addColorStop(1, '#ff8a3d');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, G);
+  ctx.fillStyle = '#ffe6b0'; ctx.beginPath(); ctx.arc(760, 120, 46, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffd08a55'; ctx.beginPath(); ctx.arc(760, 120, 70, 0, 7); ctx.fill();
+  ctx.fillStyle = '#5a1d3a';
+  for (const b of town) ctx.fillRect(b.x, G - 60 - b.h, b.w, b.h + 60);
+  ctx.fillStyle = '#3a1028';
+  for (const b of town) ctx.fillRect(b.x + 20, G - 30 - b.h * .6, b.w * .8, b.h * .6 + 30);
+  ctx.fillStyle = '#ffcf3f';
+  for (let i = 0; i < 6; i++) { const x = 90 + i * 160; ctx.fillRect(x, G - 120, 2, 50); ctx.beginPath(); ctx.ellipse(x + 1, G - 66, 12, 16, 0, 0, 7); ctx.fill(); }
+  const f = ctx.createLinearGradient(0, G, 0, H);
+  f.addColorStop(0, '#6b3a22'); f.addColorStop(1, '#2e160c');
+  ctx.fillStyle = f; ctx.fillRect(0, G, W, H - G);
+  ctx.strokeStyle = '#00000040'; ctx.lineWidth = 2;
+  for (let x = 0; x < W; x += 80) { ctx.beginPath(); ctx.moveTo(x, G); ctx.lineTo(x - 40, H); ctx.stroke(); }
+  ctx.fillStyle = '#ffcf3f30'; ctx.fillRect(0, G, W, 3);
+}
+
+function line(x1, y1, x2, y2, w, c) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+
+function fighter(f, ko) {
+  const c = CH[f.char];
+  ctx.fillStyle = '#00000055'; ctx.beginPath(); ctx.ellipse(f.x, G + 4, 34 * (1 - (G - f.y) / 400), 8, 0, 0, 7); ctx.fill();
+  ctx.save();
+  ctx.translate(f.x + (f.hurt > 0 ? Math.sin(performance.now() / 20) * 3 : 0), f.y);
+  if (ko) { ctx.translate(0, -12); ctx.rotate(-Math.PI / 2 * f.face); }
+  ctx.scale(f.face, 1);
+  const sw = Math.sin(f.walk) * 12, air = f.y < G;
+  line(-6, -48, air ? -14 : -6 + sw, air ? -14 : 0, 12, c.dark);
+  line(6, -48, air ? 16 : 6 - sw, air ? -8 : 0, 12, c.dark);
+  line(-8, -86, -18, -58, 10, c.dark);
+  const tg = ctx.createLinearGradient(-17, 0, 17, 0);
+  tg.addColorStop(0, c.dark); tg.addColorStop(.6, c.main); tg.addColorStop(1, c.glow);
+  ctx.fillStyle = tg; ctx.beginPath(); ctx.roundRect(-17, -98, 34, 54, 10); ctx.fill();
+  ctx.fillStyle = c.fx; ctx.fillRect(-17, -54, 34, 6);
+  const punch = f.atk > .05 && f.atk < .25;
+  if (punch) { line(8, -86, 50, -80, 10, c.main); ctx.fillStyle = c.glow; ctx.beginPath(); ctx.arc(54, -80, 9, 0, 7); ctx.fill(); }
+  else line(8, -86, 18, -60, 10, c.main);
+  ctx.fillStyle = '#f2c9a0'; ctx.beginPath(); ctx.arc(0, -114, 15, 0, 7); ctx.fill();
+  ctx.fillStyle = '#2a1a14'; ctx.beginPath(); ctx.arc(0, -118, 15, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = c.fx; ctx.fillRect(-15, -118, 30, 5);
+  line(-14, -116, -30, -110 + Math.sin(performance.now() / 120) * 4, 4, c.fx);
+  ctx.fillStyle = '#1a0f0a'; ctx.fillRect(6, -113, 3, 4);
+  if (f.shield > 0) {
+    ctx.strokeStyle = c.fx; ctx.lineWidth = 4; ctx.fillStyle = c.fx + '33';
+    ctx.beginPath(); ctx.arc(0, -62, 72, 0, 7); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+  if (f.beam > 0) {
+    const y = f.y - 80, x0 = f.x + f.face * 30, x1 = f.face > 0 ? W : 0;
+    const bg2 = ctx.createLinearGradient(0, y - 26, 0, y + 26);
+    bg2.addColorStop(0, c.main + '00'); bg2.addColorStop(.5, c.glow); bg2.addColorStop(1, c.main + '00');
+    ctx.globalAlpha = Math.min(1, f.beam / .2); ctx.fillStyle = bg2;
+    ctx.fillRect(Math.min(x0, x1), y - 26, Math.abs(x1 - x0), 52); ctx.globalAlpha = 1;
+  }
+  for (const p of f.proj) {
+    const g = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 22);
+    g.addColorStop(0, '#fff'); g.addColorStop(.4, c.fx); g.addColorStop(1, c.main + '00');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, 7); ctx.fill();
+    ctx.fillStyle = c.fx + '66'; ctx.beginPath(); ctx.ellipse(p.x - p.d * 22, p.y, 18, 7, 0, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = '#fbeee2'; ctx.font = '700 15px "Noto Sans TC",sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(f.name, f.x, f.y - 140);
+}
+
+function hud(L, R) {
+  const bars = [[L, 30, 1], [R, W - 30, -1]];
+  for (const [f, x, d] of bars) {
+    const c = CH[f.char], w = 360, h = hp(f) / MAXHP;
+    ctx.fillStyle = '#000a'; ctx.fillRect(d > 0 ? x : x - w, 22, w, 22);
+    ctx.fillStyle = h > .3 ? c.main : '#ff2d2d';
+    ctx.fillRect(d > 0 ? x : x - w * h, 22, w * h, 22);
+    ctx.strokeStyle = '#fbeee2'; ctx.lineWidth = 2; ctx.strokeRect(d > 0 ? x : x - w, 22, w, 22);
+    ctx.fillStyle = '#000a'; ctx.fillRect(d > 0 ? x : x - 200, 50, 200, 8);
+    ctx.fillStyle = f.en >= 100 ? '#ffcf3f' : c.fx;
+    ctx.fillRect(d > 0 ? x : x - 2 * f.en, 50, 2 * f.en, 8);
+    ctx.fillStyle = '#fbeee2'; ctx.font = '700 16px "Noto Sans TC",sans-serif';
+    ctx.textAlign = d > 0 ? 'left' : 'right';
+    ctx.fillText(`${f.name}  ${Math.ceil(hp(f))}`, x, 18);
+    if (f.en >= 100) { ctx.fillStyle = '#ffcf3f'; ctx.font = '700 13px "Noto Sans TC",sans-serif'; ctx.fillText('大招可用！按 I', d > 0 ? x : x, 74); }
+  }
+  const cds = [['彈 K', me.cdK, 1.6], ['盾 L', me.cdL, 4]];
+  ctx.font = '700 13px "Noto Sans TC",sans-serif'; ctx.textAlign = 'center';
+  cds.forEach(([t, v, m], i) => {
+    const x = W / 2 - 60 + i * 120, y = H - 34;
+    ctx.fillStyle = '#000a'; ctx.fillRect(x - 46, y, 92, 22);
+    ctx.fillStyle = v > 0 ? '#ffffff30' : '#ffcf3f'; ctx.fillRect(x - 46, y, 92 * (1 - v / m), 22);
+    ctx.fillStyle = v > 0 ? '#fbeee2' : '#2a1300'; ctx.fillText(t, x, y + 16);
+  });
+}
+
+function banner(t, sub) {
+  ctx.fillStyle = '#0008'; ctx.fillRect(0, 200, W, 120);
+  ctx.fillStyle = '#ffcf3f'; ctx.textAlign = 'center';
+  ctx.font = '400 60px "Russo One","Noto Sans TC",sans-serif'; ctx.fillText(t, W / 2, 270);
+  if (sub) { ctx.fillStyle = '#fbeee2'; ctx.font = '700 18px "Noto Sans TC",sans-serif'; ctx.fillText(sub, W / 2, 302); }
+}
+
+// ---------- 主迴圈 ----------
+let last = performance.now();
+function fit() {
+  const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  ctx.setTransform(w / W, 0, 0, h / H, 0, 0);
+}
+function frame(now) {
+  const dt = Math.min(.033, (now - last) / 1000); last = now;
+  fit(); bg();
+  if (mode && op) {
+    step(me, myInput(), op, dt);
+    if (mode === 'bot') step(op, botInput(op, dt), me, dt);
+    else {
+      op.x += ((op.tx ?? op.x) - op.x) * Math.min(1, dt * 15);
+      const age = (now - (op.pt || now)) / 1000;
+      for (const p of op.proj) p.x += p.d * 560 * dt * (age < .3 ? 1 : 0);
+      send(false);
+    }
+    const L = side === 0 ? me : op, R = side === 0 ? op : me;
+    fighter(L, hp(L) <= 0); fighter(R, hp(R) <= 0);
+    for (const s of sparks) {
+      s.t += dt; ctx.strokeStyle = s.c; ctx.lineWidth = 3; ctx.globalAlpha = 1 - s.t / .3;
+      for (let i = 0; i < 8; i++) { const a = i * .785, r1 = 10 + s.t * 120, r2 = r1 + 14; line(s.x + Math.cos(a) * r1, s.y + Math.sin(a) * r1, s.x + Math.cos(a) * r2, s.y + Math.sin(a) * r2, 3, s.c); }
+      ctx.globalAlpha = 1;
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].t > .3) sparks.splice(i, 1);
+    hud(L, R);
+    const since = now - startT;
+    if (since < 900) banner(since < 500 ? `第 ${me.round} 局` : '開打！');
+    if (over()) {
+      banner(hp(me) > 0 ? '你贏了！' : '你輸了…', '按「再來一局」重新開始');
+      $('again').hidden = false;
+    }
+  } else {
+    ctx.fillStyle = '#0006'; ctx.fillRect(0, 0, W, H);
+  }
+  for (const k in pressed) pressed[k] = false;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
