@@ -243,6 +243,25 @@ const rnd = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456
 if (!window.Peer) $('netnote').textContent = '連線元件載入失敗，目前只能對電腦練習。';
 
 function status(t) { $('status').textContent = t; }
+// 連線設定：先試直接連線（STUN），連不上時改走轉送伺服器（TURN）
+const PEER_OPTS = { config: { iceServers: [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:global.stun.twilio.com:3478' },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'],
+    username: 'openrelayproject', credential: 'openrelayproject' }
+] } };
+const ICE_TXT = { new: '準備中', checking: '尋找連線路徑中…', connected: '已接通', completed: '已接通',
+  failed: '網路路徑全部失敗', disconnected: '連線中斷', closed: '已關閉' };
+function watchIce(c, who) {
+  const t = setInterval(() => {
+    if (!c.peerConnection) return;
+    const st = c.peerConnection.iceConnectionState;
+    if (conn && conn.open) { clearInterval(t); return; }
+    status(`${who}：${ICE_TXT[st] || st}`);
+    if (st === 'failed') { clearInterval(t); status('網路擋住了連線。請兩邊都換成同一個 Wi-Fi 或手機熱點再試一次。'); }
+  }, 800);
+  setTimeout(() => clearInterval(t), 30000);
+}
 
 function wire(c) {
   conn = c;
@@ -284,7 +303,7 @@ function send(force) {
 function host() {
   if (!window.Peer) return;
   const code = rnd(); isHost = true;
-  peer = new Peer(PFX + code);
+  peer = new Peer(PFX + code, PEER_OPTS);
   status('建立房間中…');
   peer.on('open', () => {
     $('lobby').hidden = true; $('wait').hidden = false;
@@ -292,7 +311,7 @@ function host() {
     $('wlink').value = location.origin + location.pathname + '#' + code;
     status('');
   });
-  peer.on('connection', c => { if (conn) { c.close(); return; } wire(c); });
+  peer.on('connection', c => { if (conn) { c.close(); return; } wire(c); watchIce(c, '朋友正在加入'); });
   peer.on('error', e => { status(e.type === 'unavailable-id' ? '代碼撞到了，請再按一次「開新房間」。' : '無法建立房間：' + e.type); });
 }
 
@@ -301,12 +320,12 @@ function join(code) {
   code = code.trim().toUpperCase();
   if (!/^[A-Z0-9]{4,6}$/.test(code)) { status('請輸入 4 碼的房間代碼。'); return; }
   isHost = false;
-  peer = new Peer();
+  peer = new Peer(PEER_OPTS);
   status('連線中…');
   peer.on('open', () => {
     const c = peer.connect(PFX + code, { reliable: false, serialization: 'json' });
-    wire(c);
-    setTimeout(() => { if (!conn || !conn.open) status('連不上，請確認代碼，或請朋友重開房間。'); }, 9000);
+    wire(c); watchIce(c, '連線中');
+    setTimeout(() => { if (!conn || !conn.open) status('連不上。請確認開房間的人畫面還開著，或兩邊換成同一個 Wi-Fi／手機熱點再試。'); }, 25000);
   });
   peer.on('error', e => status(e.type === 'peer-unavailable' ? '找不到這個房間，請確認代碼。' : '連線失敗：' + e.type));
 }
