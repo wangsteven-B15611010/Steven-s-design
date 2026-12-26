@@ -7,57 +7,78 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@700;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0f3b3a;--deep:#0a2928;--ink:#fff6e5;--soft:#b9d3cc;--acc:#ff6b4a;--sun:#f2c14e;--ok:#5fd38d;--bad:#ff5a6e}
+:root{--ink:#2a1440;--soft:#6b5580;--acc:#ff3d7f;--sun:#ffb800;--vio:#7b3dff;--ok:#12b76a;--bad:#f04438;--card:#ffffff;--tile:#f4efff}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;-webkit-text-size-adjust:100%}
-body{-webkit-tap-highlight-color:transparent}
+html,body{margin:0;color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{-webkit-tap-highlight-color:transparent;min-height:100vh;background:linear-gradient(135deg,#ff5fa2 0%,#ff9f43 35%,#ffd93d 65%,#3ddcff 100%);background-attachment:fixed;background-size:200% 200%;animation:bgm 18s ease-in-out infinite alternate}
+@keyframes bgm{to{background-position:100% 100%}}
+body::before{content:"♪ ♫ ♪ ♬";position:fixed;inset:auto 0 4vh;text-align:center;font-size:14vw;letter-spacing:8vw;color:#ffffff30;pointer-events:none;z-index:-1}
 header{padding:16px max(5vw,16px) 6px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
-h1{margin:0;font:900 clamp(30px,5vw,46px)/1.05 "Rubik","Noto Sans TC",sans-serif}
-h1 b{color:var(--sun)}
-header p{margin:0;color:var(--soft)}
+h1{margin:0;font:900 clamp(32px,5vw,50px)/1.05 "Rubik","Noto Sans TC",sans-serif;color:#fff;text-shadow:0 3px 0 var(--vio)}
+h1 b{color:var(--sun);text-shadow:0 3px 0 var(--acc)}
+header p{margin:0;color:#fff;font-weight:700;text-shadow:0 1px 2px #0003}
+header a{margin-left:auto;color:#fff!important;background:var(--vio);padding:6px 14px;border-radius:999px;text-decoration:none}
 main{max-width:1000px;margin:0 auto;padding:8px max(5vw,16px) 40px}
-.stage{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:center;background:var(--deep);border-radius:24px;padding:clamp(16px,3vw,32px)}
+.stage{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:center;background:var(--card);border-radius:28px;padding:clamp(16px,3vw,32px);box-shadow:0 12px 0 #7b3dff33,0 20px 50px #0002}
 @media(max-width:720px){.stage{grid-template-columns:1fr}.disc{max-width:200px;margin:0 auto}}
 .disc{position:relative;aspect-ratio:1;width:100%}
 .disc svg{width:100%;height:100%;display:block}
 .spin{animation:sp 3s linear infinite;transform-origin:50% 50%}
 @keyframes sp{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.spin{animation:none}}
-.art{position:absolute;inset:33%;border-radius:50%;background:center/cover var(--acc);}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}body{animation:none}}
+.art{position:absolute;inset:33%;border-radius:50%;background:center/cover linear-gradient(135deg,var(--acc),var(--sun))}
 .panel{display:grid;gap:14px}
 h2{margin:0;font:900 26px/1.15 "Noto Sans TC",sans-serif}
 .muted{color:var(--soft);margin:0}
-label{display:grid;gap:4px;color:var(--soft);font-size:14px}
-input,textarea,select{font:16px "Noto Sans TC",sans-serif;padding:10px 12px;border-radius:12px;border:2px solid #24605d;background:#072221;color:var(--ink);min-height:44px}
+label{display:grid;gap:4px;color:var(--soft);font-size:14px;font-weight:700}
+input,textarea,select{font:16px "Noto Sans TC",sans-serif;padding:10px 12px;border-radius:12px;border:2px solid #d9ccf5;background:#fff;color:var(--ink);min-height:44px}
 textarea{min-height:110px;resize:vertical}
-input:focus,textarea:focus,select:focus,button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:3px solid var(--vio);outline-offset:2px}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row>*{flex:1 1 160px}
-button{font:700 16px "Noto Sans TC",sans-serif;min-height:48px;padding:10px 16px;border-radius:14px;border:0;cursor:pointer;background:#24605d;color:var(--ink)}
-button.go{background:var(--acc);color:#fff}
+button{font:700 16px "Noto Sans TC",sans-serif;min-height:48px;padding:10px 16px;border-radius:14px;border:0;cursor:pointer;background:var(--tile);color:var(--vio)}
+button.go{background:linear-gradient(135deg,var(--acc),#ff7a45);color:#fff;box-shadow:0 4px 0 #c4135a}
 button:disabled{opacity:.45;cursor:default}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:480px){.opts{grid-template-columns:1fr}}
-.opts button{min-height:72px;font-size:18px;background:#164c4a;text-align:left;padding:12px 16px;line-height:1.25;border:3px solid transparent}
-.opts button.pick{border-color:var(--sun)}
-.opts button.right{background:var(--ok);color:#06251a}
-.opts button.wrong{background:var(--bad)}
-.timer{height:10px;border-radius:6px;background:#072221;overflow:hidden}
-.timer i{display:block;height:100%;width:100%;background:var(--sun);transform-origin:left}
-.big{font:900 40px/1 "Rubik",sans-serif;color:var(--sun);margin:0}
+.opts button{min-height:76px;font-size:18px;color:var(--ink);text-align:left;padding:12px 16px;line-height:1.25;border:3px solid transparent;display:grid;gap:4px;align-content:center;transition:transform .15s}
+.opts button:nth-child(1){background:#ffe3ee}.opts button:nth-child(2){background:#fff1cc}.opts button:nth-child(3){background:#d9f7ff}.opts button:nth-child(4){background:#e8e0ff}
+.opts button.pick{border-color:var(--vio);transform:scale(1.03)}
+.opts button.right{background:var(--ok)!important;color:#fff;border-color:#0a7a46;opacity:1;transform:scale(1.05)}
+.opts button.wrong{background:var(--bad)!important;color:#fff;border-color:#a3241b;opacity:1}
+.opts button.dim{opacity:.4}
+.who{display:flex;flex-wrap:wrap;gap:4px}
+.who span{font-size:13px;font-weight:700;padding:1px 8px;border-radius:999px;background:#fff;color:var(--ink)}
+.timer{height:12px;border-radius:6px;background:var(--tile);overflow:hidden}
+.timer i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--acc),var(--sun));transform-origin:left}
+.big{font:900 40px/1 "Rubik","Noto Sans TC",sans-serif;color:var(--acc);margin:0}
 .board{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-.board li{display:flex;align-items:center;gap:10px;background:#164c4a;border-radius:12px;padding:10px 14px}
+.board li{display:flex;align-items:center;gap:10px;background:var(--tile);border-radius:12px;padding:10px 14px}
 .board .n{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.board .s{font:900 20px "Rubik",sans-serif}
-.board .g{color:var(--ok);font-weight:700;min-width:52px;text-align:right}
-.board .me{outline:2px solid var(--sun)}
-.tag{font-size:13px;padding:2px 8px;border-radius:999px;background:#072221;color:var(--soft)}
-.tag.ok{background:var(--ok);color:#06251a}
+.board .n small{display:block;font-weight:500;color:var(--soft);font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.board .s{font:900 20px "Rubik",sans-serif;color:var(--vio)}
+.board .g{font-weight:900;min-width:56px;text-align:right}
+.board li.rt{background:#d1fadf}.board li.wr{background:#fee4e2}
+.board .me{outline:3px solid var(--sun)}
+.tag{font-size:13px;padding:2px 8px;border-radius:999px;background:#fff;color:var(--soft)}
+.tag.ok{background:var(--ok);color:#fff}
 .link{display:flex;gap:8px}.link input{flex:1}
-#status{min-height:24px;color:var(--soft);margin:14px 2px 0}
-details{background:#164c4a;border-radius:12px;padding:10px 14px}
+#status{min-height:24px;color:#fff;font-weight:700;margin:14px 2px 0;text-shadow:0 1px 2px #0004}
+details{background:var(--tile);border-radius:12px;padding:10px 14px}
 summary{cursor:pointer;font-weight:700}
-.credit{margin-top:22px;color:var(--soft);font-size:13px}
+.credit{margin-top:22px;color:#fff;font-size:13px;text-shadow:0 1px 2px #0004}
+/* 答對答錯的大字提示 */
+.flash{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:9}
+.flash div{font:900 clamp(56px,14vw,130px)/1 "Rubik","Noto Sans TC",sans-serif;color:#fff;padding:24px 48px;border-radius:36px;animation:pop .9s cubic-bezier(.2,1.6,.4,1) both}
+.flash.ok{background:#12b76a55}.flash.ok div{background:var(--ok);box-shadow:0 10px 0 #0a7a46}
+.flash.no{background:#f0443855}.flash.no div{background:var(--bad);box-shadow:0 10px 0 #a3241b}
+.flash.to{background:#0004}.flash.to div{background:#667085;box-shadow:0 10px 0 #344054}
+@keyframes pop{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.1);opacity:1}100%{transform:scale(1)}}
+.shake{animation:sh .45s}
+@keyframes sh{20%,60%{transform:translateX(-12px)}40%,80%{transform:translateX(12px)}}
+.conf{position:fixed;top:-20px;width:12px;height:18px;z-index:10;pointer-events:none;animation:fall 1.6s ease-in forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){.flash div,.shake,.conf{animation:none}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -65,14 +86,14 @@ summary{cursor:pointer;font-weight:700}
 <header>
   <h1>連線<b>猜歌</b></h1>
   <p>聽一小段，四選一，比誰最快猜對。</p>
-  <a href="../" style="margin-left:auto;color:var(--sun);font-weight:700">🥊 回對戰遊戲</a>
+  <a href="../">🥊 回對戰遊戲</a>
 </header>
 <main>
   <section class="stage">
     <div class="disc">
       <svg viewBox="0 0 200 200" aria-hidden="true">
         <g id="vinyl">
-          <circle cx="100" cy="100" r="98" fill="#111"/>
+          <circle cx="100" cy="100" r="98" fill="#2a1440"/>
           <circle cx="100" cy="100" r="88" fill="none" stroke="#2a2a2a" stroke-width="2"/>
           <circle cx="100" cy="100" r="76" fill="none" stroke="#2a2a2a" stroke-width="2"/>
           <circle cx="100" cy="100" r="64" fill="none" stroke="#2a2a2a" stroke-width="2"/>
@@ -96,7 +117,7 @@ summary{cursor:pointer;font-weight:700}
 
       <!-- 房主設定 -->
       <div id="vSetup" class="panel" hidden>
-        <h2>房間 <span id="sCode" style="color:var(--sun)"></span></h2>
+        <h2>房間 <span id="sCode" style="color:var(--acc)"></span></h2>
         <p class="muted">把連結傳給朋友，他們打開就會進來：</p>
         <div class="link"><input id="sLink" readonly><button id="bCopy" type="button">複製</button></div>
         <label>歌手（一行一位）<textarea id="artists">五月天
@@ -187,6 +208,7 @@ function silentUrl() {
   return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
 }
 function unlock() {
+  try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {}
   au.src = silentUrl();
   au.play().then(() => { unlocked = true; }).catch(() => {});
   unlocked = true;
@@ -202,6 +224,37 @@ function playClip(url, offset, secs) {
   au.addEventListener('loadedmetadata', go, { once: true });
   au.load();
   stopT = setTimeout(() => { au.pause(); spin(false); }, (secs + 3) * 1000);
+}
+let ac = null;
+function beep(ok) {
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)();
+    const notes = ok ? [660, 880, 1320] : [300, 200];
+    notes.forEach((f, i) => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.11;
+      o.type = ok ? 'triangle' : 'sawtooth'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.25);
+    });
+  } catch (e) {}
+}
+function flash(res) {
+  const d = document.createElement('div');
+  d.className = 'flash ' + res;
+  d.innerHTML = `<div>${res === 'ok' ? '✓ 答對！' : res === 'no' ? '✗ 答錯' : '⏰ 時間到'}</div>`;
+  document.body.appendChild(d); setTimeout(() => d.remove(), 1400);
+  if (res === 'ok') {
+    beep(true);
+    const cs = ['#ff3d7f', '#ffb800', '#12b76a', '#3ddcff', '#7b3dff'];
+    for (let i = 0; i < 40; i++) {
+      const c = document.createElement('i'); c.className = 'conf';
+      c.style.cssText = `left:${Math.random() * 100}vw;background:${cs[i % 5]};animation-delay:${Math.random() * .4}s`;
+      document.body.appendChild(c); setTimeout(() => c.remove(), 2200);
+    }
+  } else {
+    beep(false);
+    $('vRound').classList.remove('shake'); void $('vRound').offsetWidth; $('vRound').classList.add('shake');
+  }
 }
 function spin(on) { $('vinyl').classList.toggle('spin', on); }
 
@@ -290,10 +343,10 @@ async function loadPool() {
 }
 
 // ---------- 畫面 ----------
-function board(el, list, extra) {
+function board(el, list, extra, cls, sub) {
   const sorted = [...list].sort((a, b) => b.score - a.score);
-  el.innerHTML = sorted.map((p, i) => `<li class="${p.id === myId ? 'me' : ''}">
-    <span class="tag">${i + 1}</span><span class="n">${esc(p.name)}${p.id === myId ? '（你）' : ''}</span>
+  el.innerHTML = sorted.map((p, i) => `<li class="${p.id === myId ? 'me' : ''} ${cls ? cls(p) : ''}">
+    <span class="tag">${i + 1}</span><span class="n">${esc(p.name)}${p.id === myId ? '（你）' : ''}${sub ? `<small>${esc(sub(p))}</small>` : ''}</span>
     ${extra ? extra(p) : ''}<span class="s">${p.score}</span></li>`).join('');
 }
 function renderWait() {
@@ -331,13 +384,27 @@ function onMsg(m) {
   }
   if (m.t === 'reveal') {
     const bs = $('opts').querySelectorAll('button');
-    bs.forEach((b, i) => { b.disabled = true; if (i === m.ans) b.classList.add('right'); else if (i === cur?.picked) b.classList.add('wrong'); });
-    $('rHint').textContent = cur && cur.picked === m.ans ? '答對了！' : '答案揭曉';
+    const picks = m.picks || {};
+    bs.forEach((b, i) => {
+      b.disabled = true;
+      const chosen = Object.values(picks).includes(i);
+      if (i === m.ans) b.classList.add('right'); else if (chosen) b.classList.add('wrong'); else b.classList.add('dim');
+      // 在每個選項下面列出選了它的人
+      const names = players.filter(p => picks[p.id] === i).map(p => p.id === myId ? '你' : p.name);
+      if (names.length) b.insertAdjacentHTML('beforeend', `<span class="who">${names.map(n => `<span>${i === m.ans ? '✓' : '✗'} ${esc(n)}</span>`).join('')}</span>`);
+    });
+    const mine = picks[myId] ?? cur?.picked ?? -1;
+    const res = mine === m.ans ? 'ok' : mine < 0 ? 'to' : 'no';
+    $('rHint').textContent = res === 'ok' ? '答對了！+1 分' : res === 'no' ? '答錯了' : '時間到，沒有作答';
+    flash(res);
     $('rInfo').textContent = `${m.title} — ${m.artist}`;
     if (/^https:\/\//.test(m.art)) $('art').style.backgroundImage = `url("${m.art}")`;
     players = m.players;
     $('rBoard').hidden = false;
-    board($('rBoard'), players, p => `<span class="g">${m.gain[p.id] ? '+' + m.gain[p.id] : ''}</span>`);
+    board($('rBoard'), players,
+      p => { const k = picks[p.id] ?? -1; return `<span class="g" style="color:${k === m.ans ? 'var(--ok)' : 'var(--bad)'}">${k === m.ans ? '✓ +1' : k < 0 ? '— 未答' : '✗'}</span>`; },
+      p => { const k = picks[p.id] ?? -1; return k === m.ans ? 'rt' : 'wr'; },
+      p => { const k = picks[p.id] ?? -1; return k < 0 ? '沒有作答' : '選了：' + (cur?.opts[k] ?? ''); });
   }
   if (m.t === 'end') {
     clearTimeout(stopT); au.pause(); spin(false); cur = null;
@@ -412,7 +479,8 @@ function reveal() {
     if (a && a.pick === game.answer) { gain[p.id] = 1; p.score += 1; }
   }
   const s = game.song;
-  bcast({ t: 'reveal', ans: game.answer, title: s.title, artist: s.artist, art: s.art, players, gain });
+  const picks = {}; for (const p of players) picks[p.id] = game.ans[p.id] ? game.ans[p.id].pick : -1;
+  bcast({ t: 'reveal', ans: game.answer, title: s.title, artist: s.artist, art: s.art, players, gain, picks });
   game.t = setTimeout(nextRound, players.some(p => p.score >= game.goal) ? 2500 : 5000);
 }
 
