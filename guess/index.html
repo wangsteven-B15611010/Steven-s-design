@@ -194,7 +194,8 @@ summary{cursor:pointer;font-weight:700}
   <audio id="au" preload="auto" playsinline></audio>
 </main>
 
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<!-- MQTT.js 5.18.1（MIT 授權，https://github.com/mqttjs/MQTT.js），放在本站避免外部載入失敗 -->
+<script src="mqtt.min.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -204,18 +205,41 @@ function status(t) { $('status').textContent = t; }
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-// ---------- 連線設定（跟對戰遊戲相同） ----------
-const PFX = 'twguess-k3v6-';
-const PEER_OPTS = { config: { iceServers: [
-  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-  { urls: 'stun:global.stun.twilio.com:3478' },
-  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'],
-    username: 'openrelayproject', credential: 'openrelayproject' }
-] } };
+// ---------- 連線：所有人連到公開的訊息伺服器，由伺服器轉送（不用點對點） ----------
+// 同時連三台，一台掛了其他台還能用；同一則訊息用 id 去重
+// 第一台走一般網頁的 443 埠，學校或公司網路比較不會擋
+const BROKERS = [
+  { url: 'wss://public.cloud.shiftr.io', username: 'public', password: 'public' },
+  { url: 'wss://broker.emqx.io:8084/mqtt' },
+  { url: 'wss://broker.hivemq.com:8884/mqtt' },
+];
+const TOP = 'twguess-k3v6/';
+let links = [], seen = new Set(), room = '', beatT = 0;
+const lastSeen = new Map();       // 房主用：玩家 id -> 最後收到訊息的時間
+let hostSeen = 0;                 // 朋友用：最後收到房主訊息的時間
+function netStart(subTopic, onData, onFirstUp) {
+  let up = false;
+  links = BROKERS.map((b, i) => {
+    const c = mqtt.connect(b.url, { username: b.username, password: b.password, clientId: myId + '-' + i + '-' + Math.random().toString(36).slice(2, 6), reconnectPeriod: 2500, connectTimeout: 8000, clean: true });
+    c.on('connect', () => { c.subscribe(subTopic, { qos: 1 }); if (!up) { up = true; onFirstUp(); } });
+    c.on('message', (t, buf) => {
+      let e; try { e = JSON.parse(buf.toString()); } catch (x) { return; }
+      if (!e || !e.id || seen.has(e.id) || !e.m || typeof e.m.t !== 'string') return;
+      seen.add(e.id); if (seen.size > 3000) seen = new Set([...seen].slice(-1000));
+      onData(e.f, e.m);
+    });
+    c.on('error', () => {});
+    return c;
+  });
+}
+function pub(topic, m) {
+  const msg = JSON.stringify({ id: Math.random().toString(36).slice(2) + Date.now().toString(36), f: myId, m });
+  for (const c of links) if (c.connected) c.publish(topic, msg, { qos: 1 });
+}
+function netStop() { clearInterval(beatT); for (const c of links) { try { c.end(true); } catch (e) {} } links = []; }
 const rnd = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random() * 32 | 0]).join('');
 
-let peer = null, isHost = false, hostConn = null, myId = 'host', myName = '我';
-const conns = new Map();          // 房主用：玩家 id -> 連線
+let isHost = false, myId = 'host', myName = '我', joined = false, wantAgain = false;
 let players = [];                 // [{id,name,ready,score}]
 let pool = [];                    // 房主用：歌曲清單
 let game = null;                  // 房主用：目前這場的狀態
@@ -397,15 +421,18 @@ function renderWait() {
 }
 
 // ---------- 訊息 ----------
-function bcast(m) { for (const c of conns.values()) if (c.open) c.send(m); onMsg(m); }
-function toHost(m) { if (isHost) hostHandle(myId, m); else if (hostConn && hostConn.open) hostConn.send(m); }
+function bcast(m) { pub(TOP + room + '/a', m); onMsg(m); }
+function toHost(m) { if (isHost) hostHandle(myId, m); else pub(TOP + room + '/h', m); }
 
 // 所有人收到房主的訊息
 function onMsg(m) {
   if (m.t === 'note') status(m.text);
-  if (m.t === 'players') { players = m.players; if (!$('vWait').hidden || (!cur && $('vEnd').hidden)) renderWait(); if (!$('vEnd').hidden) againNote(); }
+  if (m.t === 'players') {
+    // 按了再玩一場但房主還沒收到，就再送一次
+    if (wantAgain && !isHost && m.players.some(p => p.id === myId && !p.ready)) toHost({ t: 'ready' });
+    players = m.players; if (!$('vWait').hidden || (!cur && $('vEnd').hidden)) renderWait(); if (!$('vEnd').hidden) againNote(); }
   if (m.t === 'round') {
-    cur = { i: m.i, n: m.n, opts: m.opts, picked: -1, dur: m.dur };
+    cur = { i: m.i, n: m.n, opts: m.opts, picked: -1, dur: m.dur }; wantAgain = false;
     document.querySelector('.stage').classList.remove('ending');
     if (isHost) show('vSetup', 'vRound'); else show('vRound');
     $('vSetup').hidden = true;
@@ -504,13 +531,12 @@ function maybeRematch() {
   setTimeout(() => { if (game && game.phase === 'starting') startGame(); }, 3000);
 }
 function dropPlayer(id) {
-  const c = conns.get(id); conns.delete(id);
+  lastSeen.delete(id);
   const p = players.find(p => p.id === id);
   players = players.filter(p => p.id !== id);
   if (p) { bcast({ t: 'note', text: `${p.name} 離開了房間。` }); pushPlayers(); }
   if (game && game.phase === 'ask' && players.every(p => p.id in game.ans)) reveal();
   maybeRematch();
-  try { c && c.close(); } catch (e) {}
 }
 function startGame() {
   for (const p of players) p.score = 0;
@@ -562,47 +588,69 @@ function setName() {
   try { localStorage.setItem('guess', JSON.stringify({ n: $('nm').value, a: $('artists').value, s: $('songs').value })); } catch (e) {}
 }
 function host() {
-  if (!window.Peer) { status('連線元件載入失敗，請重新整理。'); return; }
+  if (!window.mqtt) { status('連線元件載入失敗，請重新整理。'); return; }
   setName(); isHost = true; myId = 'host';
   players = [{ id: 'host', name: myName, ready: false, score: 0 }];
-  const code = rnd();
-  peer = new Peer(PFX + code, PEER_OPTS);
+  room = rnd();
   status('建立房間中…');
-  peer.on('open', () => {
-    $('sCode').textContent = code;
-    $('sLink').value = location.origin + location.pathname + '#' + code;
-    show('vSetup', 'vWait'); renderWait(); status('歌單自動載入中，改了歌手可以再按「載入歌單」。');
+  netStart(TOP + room + '/h', (from, m) => {
+    if (typeof from !== 'string' || from === 'host') return;
+    lastSeen.set(from, Date.now());
+    if (m.t === 'ping') { if (!players.find(p => p.id === from)) return; }
+    hostHandle(from, m);
+  }, () => {
+    $('sCode').textContent = room;
+    $('sLink').value = location.origin + location.pathname + '#' + room;
+    show('vSetup', 'vWait'); renderWait(); status('房間開好了！把連結傳給朋友。');
     if (pool.length < 4) loadPool();
   });
-  peer.on('connection', c => {
-    c.on('open', () => conns.set(c.peer, c));
-    c.on('data', m => m && typeof m.t === 'string' && hostHandle(c.peer, m));
-    c.on('close', () => dropPlayer(c.peer));
-  });
-  peer.on('error', e => status(e.type === 'unavailable-id' ? '代碼撞到了，請重新整理再開一次。' : '連線錯誤：' + e.type));
+  // 每 3 秒廣播一次名單（也當作心跳）；超過 20 秒沒消息的朋友移出房間
+  beatT = setInterval(() => {
+    for (const p of [...players]) if (p.id !== 'host' && Date.now() - (lastSeen.get(p.id) || 0) > 20000) dropPlayer(p.id);
+    pub(TOP + room + '/a', { t: 'players', players });
+  }, 3000);
+  setTimeout(() => { if (!links.some(c => c.connected)) status('連不上訊息伺服器，請檢查網路後重新整理。'); }, 10000);
 }
 function join(code) {
-  if (!window.Peer) { status('連線元件載入失敗，請重新整理。'); return; }
+  if (!window.mqtt) { status('連線元件載入失敗，請重新整理。'); return; }
   code = code.trim().toUpperCase();
   if (!/^[A-Z0-9]{4,6}$/.test(code)) { status('請輸入 4 碼的房間代碼。'); return; }
-  setName(); isHost = false;
-  peer = new Peer(PEER_OPTS);
+  setName(); isHost = false; joined = false; room = code;
+  myId = 'p' + Math.random().toString(36).slice(2, 10);
   status('連線中…');
-  peer.on('open', id => {
-    myId = id;
-    hostConn = peer.connect(PFX + code, { reliable: true, serialization: 'json' });
-    hostConn.on('open', () => { hostConn.send({ t: 'hello', name: myName }); show('vWait'); status('已加入！按「我準備好了」等房主開始。'); });
-    hostConn.on('data', m => m && typeof m.t === 'string' && onMsg(m));
-    hostConn.on('close', () => { status('房主離開了，房間已關閉。按「回到大廳」。'); $('bAgain').disabled = true; });
-    setTimeout(() => { if (!hostConn.open) status('連不上。請確認房主的畫面還開著，或兩邊換成同一個 Wi-Fi／手機熱點再試。'); }, 25000);
+  netStart(TOP + room + '/a', (from, m) => {
+    if (from !== 'host') return;
+    hostSeen = Date.now();
+    if (!joined && m.t === 'players' && m.players.some(p => p.id === myId)) {
+      joined = true; show('vWait'); status('已加入！按「我準備好了」等房主開始。');
+    }
+    // 被房主移出（例如手機切到背景太久）就自動重新加入
+    if (joined && m.t === 'players' && !m.players.some(p => p.id === myId)) toHost({ t: 'hello', name: myName });
+    if (joined) onMsg(m);
+  }, () => {
+    status('已連上伺服器，正在找房間…');
+    const t0 = Date.now();
+    const hi = setInterval(() => {
+      if (joined || !links.length) { clearInterval(hi); return; }
+      if (Date.now() - t0 > 20000) { clearInterval(hi); status('找不到這個房間，請確認代碼，或確認房主的畫面還開著。'); netStop(); return; }
+      toHost({ t: 'hello', name: myName });
+    }, 1200);
+    toHost({ t: 'hello', name: myName });
   });
-  peer.on('error', e => status(e.type === 'peer-unavailable' ? '找不到這個房間，請確認代碼。' : '連線失敗：' + e.type));
+  // 心跳：讓房主知道我還在；房主 15 秒沒消息就當作離開
+  hostSeen = Date.now();
+  beatT = setInterval(() => {
+    if (!joined) return;
+    toHost({ t: 'ping' });
+    if (Date.now() - hostSeen > 15000) { status('房主離開了，房間已關閉。按「回到大廳」。'); $('bAgain').disabled = true; }
+  }, 3000);
+  setTimeout(() => { if (!links.some(c => c.connected)) status('連不上訊息伺服器，請檢查網路後重新整理。'); }, 10000);
 }
 function leave() {
-  try { if (!isHost && hostConn && hostConn.open) hostConn.send({ t: 'bye' }); } catch (e) {}
+  try { if (!isHost && joined) toHost({ t: 'bye' }); if (isHost) bcast({ t: 'note', text: '房主離開了，房間已關閉。' }); } catch (e) {}
   document.querySelector('.stage').classList.remove('ending');
-  try { peer && peer.destroy(); } catch (e) {}
-  peer = null; hostConn = null; conns.clear(); players = []; game = null; cur = null;
+  setTimeout(netStop, 300);
+  joined = false; lastSeen.clear(); players = []; game = null; cur = null;
   clearTimeout(stopT); au.pause(); spin(false);
   if (location.hash) history.replaceState(null, '', location.pathname);
   show('vLobby'); status('');
@@ -611,7 +659,7 @@ function leave() {
 $('bHost').addEventListener('click', host);
 $('bJoin').addEventListener('click', () => join($('code').value));
 $('bLoad').addEventListener('click', () => { setName(); loadPool(); });
-$('bReady').addEventListener('click', () => { unlock(); toHost({ t: 'ready' }); $('bReady').disabled = true; });
+$('bReady').addEventListener('click', () => { unlock(); toHost({ t: 'ready' }); wantAgain = true; $('bReady').disabled = true; });
 $('bStart').addEventListener('click', () => {
   if (pool.length < 4) return;
   if (!unlocked) unlock();
@@ -619,7 +667,7 @@ $('bStart').addEventListener('click', () => {
   startGame();
 });
 $('bAgain').addEventListener('click', () => {
-  unlock(); toHost({ t: 'ready' });
+  unlock(); toHost({ t: 'ready' }); wantAgain = true;
   $('bAgain').disabled = true; $('bAgain').textContent = '已按，等其他人…';
 });
 $('bLeave').addEventListener('click', leave);
@@ -636,7 +684,7 @@ if (/^#[A-Za-z0-9]{4,6}$/.test(location.hash)) {
   $('code').value = location.hash.slice(1).toUpperCase();
   status('朋友邀請你加入房間 ' + $('code').value + '，輸入名字後按「加入房間」。');
 }
-if (!window.Peer) status('連線元件載入失敗，請重新整理。');
+if (!window.mqtt) status('連線元件載入失敗，請重新整理。');
 }
 </script>
 </body>
