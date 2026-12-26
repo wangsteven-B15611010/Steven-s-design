@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>連線猜歌</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@700;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0f3b3a;--deep:#0a2928;--ink:#fff6e5;--soft:#b9d3cc;--acc:#ff6b4a;--sun:#f2c14e;--ok:#5fd38d;--bad:#ff5a6e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{-webkit-tap-highlight-color:transparent}
+header{padding:16px max(5vw,16px) 6px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1{margin:0;font:900 clamp(30px,5vw,46px)/1.05 "Rubik","Noto Sans TC",sans-serif}
+h1 b{color:var(--sun)}
+header p{margin:0;color:var(--soft)}
+main{max-width:1000px;margin:0 auto;padding:8px max(5vw,16px) 40px}
+.stage{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:center;background:var(--deep);border-radius:24px;padding:clamp(16px,3vw,32px)}
+@media(max-width:720px){.stage{grid-template-columns:1fr}.disc{max-width:200px;margin:0 auto}}
+.disc{position:relative;aspect-ratio:1;width:100%}
+.disc svg{width:100%;height:100%;display:block}
+.spin{animation:sp 3s linear infinite;transform-origin:50% 50%}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.art{position:absolute;inset:33%;border-radius:50%;background:center/cover var(--acc);}
+.panel{display:grid;gap:14px}
+h2{margin:0;font:900 26px/1.15 "Noto Sans TC",sans-serif}
+.muted{color:var(--soft);margin:0}
+label{display:grid;gap:4px;color:var(--soft);font-size:14px}
+input,textarea,select{font:16px "Noto Sans TC",sans-serif;padding:10px 12px;border-radius:12px;border:2px solid #24605d;background:#072221;color:var(--ink);min-height:44px}
+textarea{min-height:110px;resize:vertical}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1 1 160px}
+button{font:700 16px "Noto Sans TC",sans-serif;min-height:48px;padding:10px 16px;border-radius:14px;border:0;cursor:pointer;background:#24605d;color:var(--ink)}
+button.go{background:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:480px){.opts{grid-template-columns:1fr}}
+.opts button{min-height:72px;font-size:18px;background:#164c4a;text-align:left;padding:12px 16px;line-height:1.25;border:3px solid transparent}
+.opts button.pick{border-color:var(--sun)}
+.opts button.right{background:var(--ok);color:#06251a}
+.opts button.wrong{background:var(--bad)}
+.timer{height:10px;border-radius:6px;background:#072221;overflow:hidden}
+.timer i{display:block;height:100%;width:100%;background:var(--sun);transform-origin:left}
+.big{font:900 40px/1 "Rubik",sans-serif;color:var(--sun);margin:0}
+.board{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.board li{display:flex;align-items:center;gap:10px;background:#164c4a;border-radius:12px;padding:10px 14px}
+.board .n{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .s{font:900 20px "Rubik",sans-serif}
+.board .g{color:var(--ok);font-weight:700;min-width:52px;text-align:right}
+.board .me{outline:2px solid var(--sun)}
+.tag{font-size:13px;padding:2px 8px;border-radius:999px;background:#072221;color:var(--soft)}
+.tag.ok{background:var(--ok);color:#06251a}
+.link{display:flex;gap:8px}.link input{flex:1}
+#status{min-height:24px;color:var(--soft);margin:14px 2px 0}
+details{background:#164c4a;border-radius:12px;padding:10px 14px}
+summary{cursor:pointer;font-weight:700}
+.credit{margin-top:22px;color:var(--soft);font-size:13px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>連線<b>猜歌</b></h1>
+  <p>聽一小段，四選一，比誰最快猜對。</p>
+</header>
+<main>
+  <section class="stage">
+    <div class="disc">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <g id="vinyl">
+          <circle cx="100" cy="100" r="98" fill="#111"/>
+          <circle cx="100" cy="100" r="88" fill="none" stroke="#2a2a2a" stroke-width="2"/>
+          <circle cx="100" cy="100" r="76" fill="none" stroke="#2a2a2a" stroke-width="2"/>
+          <circle cx="100" cy="100" r="64" fill="none" stroke="#2a2a2a" stroke-width="2"/>
+          <path d="M40 60 A70 70 0 0 1 100 30" stroke="#ffffff22" stroke-width="6" fill="none" stroke-linecap="round"/>
+        </g>
+      </svg>
+      <div class="art" id="art"></div>
+    </div>
+
+    <div class="panel">
+      <!-- 大廳 -->
+      <div id="vLobby" class="panel">
+        <h2>開始一場猜歌</h2>
+        <label>你的名字<input id="nm" maxlength="10" placeholder="例如：偲宇"></label>
+        <button class="go" id="bHost" type="button">開新房間</button>
+        <div class="row">
+          <label>或輸入朋友的房間代碼<input id="code" maxlength="6" placeholder="例如：K7Q2"></label>
+        </div>
+        <button id="bJoin" type="button">加入房間</button>
+      </div>
+
+      <!-- 房主設定 -->
+      <div id="vSetup" class="panel" hidden>
+        <h2>房間 <span id="sCode" style="color:var(--sun)"></span></h2>
+        <p class="muted">把連結傳給朋友，他們打開就會進來：</p>
+        <div class="link"><input id="sLink" readonly><button id="bCopy" type="button">複製</button></div>
+        <label>歌手（一行一位）<textarea id="artists">五月天
+周杰倫
+告五人
+林俊傑</textarea></label>
+        <details>
+          <summary>指定歌曲（選填）</summary>
+          <label style="margin-top:8px">一行一首，可以寫「歌名 歌手」，例如：晴天 周杰倫<textarea id="songs" placeholder="晴天 周杰倫&#10;倔強 五月天"></textarea></label>
+        </details>
+        <div class="row">
+          <label>獲勝分數（答對一題 1 分）<select id="target"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
+          <label>每題秒數<select id="secs"><option>8</option><option selected>12</option><option>15</option><option>20</option></select></label>
+        </div>
+        <button id="bLoad" type="button">載入歌單</button>
+        <p class="muted" id="poolInfo">還沒載入歌單。</p>
+      </div>
+
+      <!-- 等待區（所有人） -->
+      <div id="vWait" class="panel" hidden>
+        <h2 id="wTitle">等待開始</h2>
+        <button class="go" id="bReady" type="button">我準備好了（開啟聲音）</button>
+        <p class="muted">手機和平板要先按一下這個，才能播放音樂。</p>
+        <ul class="board" id="wPlayers"></ul>
+        <button class="go" id="bStart" type="button" hidden>開始遊戲</button>
+      </div>
+
+      <!-- 作答 -->
+      <div id="vRound" class="panel" hidden>
+        <div class="row" style="align-items:center"><p class="big" id="rNum" style="flex:none"></p><p class="muted" id="rHint" style="flex:1">這是哪一首歌？</p><span class="tag" id="rGoal"></span></div>
+        <div class="timer"><i id="tbar"></i></div>
+        <div class="opts" id="opts"></div>
+        <p class="muted" id="rInfo"></p>
+        <ul class="board" id="rBoard" hidden></ul>
+      </div>
+
+      <!-- 結束 -->
+      <div id="vEnd" class="panel" hidden>
+        <h2 id="eTitle">最終排名</h2>
+        <ul class="board" id="eBoard"></ul>
+        <button class="go" id="bAgain" type="button" hidden>再玩一場</button>
+        <button id="bLeave" type="button">回到大廳</button>
+      </div>
+    </div>
+  </section>
+  <p id="status"></p>
+  <p class="credit">音樂片段來自 Apple Music 官方 30 秒試聽。</p>
+  <audio id="au" preload="auto" playsinline></audio>
+</main>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const VIEWS = ['vLobby', 'vSetup', 'vWait', 'vRound', 'vEnd'];
+function show(...ids) { for (const v of VIEWS) $(v).hidden = !ids.includes(v); }
+function status(t) { $('status').textContent = t; }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// ---------- 連線設定（跟對戰遊戲相同） ----------
+const PFX = 'twguess-k3v6-';
+const PEER_OPTS = { config: { iceServers: [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:global.stun.twilio.com:3478' },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'],
+    username: 'openrelayproject', credential: 'openrelayproject' }
+] } };
+const rnd = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random() * 32 | 0]).join('');
+
+let peer = null, isHost = false, hostConn = null, myId = 'host', myName = '我';
+const conns = new Map();          // 房主用：玩家 id -> 連線
+let players = [];                 // [{id,name,ready,score}]
+let pool = [];                    // 房主用：歌曲清單
+let game = null;                  // 房主用：目前這場的狀態
+let cur = null;                   // 所有人：目前這題
+
+// ---------- 聲音 ----------
+const au = $('au');
+let unlocked = false, stopT = 0, playStart = 0;
+function silentUrl() {
+  const n = 800, b = new ArrayBuffer(44 + n), v = new DataView(b);
+  const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function unlock() {
+  au.src = silentUrl();
+  au.play().then(() => { unlocked = true; }).catch(() => {});
+  unlocked = true;
+}
+function playClip(url, offset, secs) {
+  clearTimeout(stopT);
+  au.pause(); au.src = url;
+  playStart = 0;
+  const go = () => {
+    try { au.currentTime = offset; } catch (e) {}
+    au.play().then(() => { playStart = performance.now(); spin(true); }).catch(() => { status('瀏覽器擋住了聲音，請先按「我準備好了」。'); });
+  };
+  au.addEventListener('loadedmetadata', go, { once: true });
+  au.load();
+  stopT = setTimeout(() => { au.pause(); spin(false); }, (secs + 3) * 1000);
+}
+function spin(on) { $('vinyl').classList.toggle('spin', on); }
+
+// ---------- 搜尋歌曲（Apple Music 公開搜尋，JSONP） ----------
+let jsonpN = 0;
+function itunes(params) {
+  return new Promise((res, rej) => {
+    const cb = '__it' + (jsonpN++), s = document.createElement('script');
+    const t = setTimeout(() => { cleanup(); rej(new Error('timeout')); }, 12000);
+    function cleanup() { clearTimeout(t); delete window[cb]; s.remove(); }
+    window[cb] = d => { cleanup(); res(d.results || []); };
+    const q = new URLSearchParams({ ...params, media: 'music', entity: 'song', country: 'tw', callback: cb });
+    s.src = 'https://itunes.apple.com/search?' + q;
+    s.onerror = () => { cleanup(); rej(new Error('load')); };
+    document.head.appendChild(s);
+  });
+}
+const BAD = /live|伴奏|inst|remix|karaoke|demo|版\)|ver\.|version|acoustic|演唱會/i;
+const key = t => t.replace(/[（(\[【].*?[)）\]】]/g, '').replace(/\s+/g, '').toLowerCase();
+function toSong(r) {
+  return { title: r.trackName.replace(/\s*[（(].*?[)）]\s*/g, ' ').trim() || r.trackName, artist: r.artistName,
+    url: r.previewUrl, art: (r.artworkUrl100 || '').replace('100x100', '300x300') };
+}
+async function loadPool() {
+  const artists = $('artists').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const songs = $('songs').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const seen = new Set(), out = [];
+  const add = r => {
+    if (!r.previewUrl || !r.trackName) return;
+    const k = key(r.trackName);
+    if (!k || seen.has(k)) return;
+    seen.add(k); out.push(toSong(r));
+  };
+  $('bLoad').disabled = true;
+  let done = 0;
+  for (const a of artists) {
+    $('poolInfo').textContent = `搜尋中：${a}（${++done}/${artists.length + songs.length}）`;
+    try {
+      const rs = await itunes({ term: a, attribute: 'artistTerm', limit: 200 });
+      for (const r of rs) if ((r.artistName || '').includes(a) && !BAD.test(r.trackName) && !BAD.test(r.collectionName || '')) add(r);
+    } catch (e) { status(`搜尋「${a}」失敗，略過。`); }
+  }
+  for (const s of songs) {
+    $('poolInfo').textContent = `搜尋中：${s}（${++done}/${artists.length + songs.length}）`;
+    try { const rs = await itunes({ term: s, limit: 5 }); if (rs[0]) add(rs[0]); } catch (e) {}
+  }
+  pool = out;
+  $('bLoad').disabled = false;
+  $('poolInfo').textContent = pool.length >= 4 ? `已載入 ${pool.length} 首歌。` : `只找到 ${pool.length} 首，至少要 4 首，請多加幾位歌手。`;
+  renderWait();
+}
+
+// ---------- 畫面 ----------
+function board(el, list, extra) {
+  const sorted = [...list].sort((a, b) => b.score - a.score);
+  el.innerHTML = sorted.map((p, i) => `<li class="${p.id === myId ? 'me' : ''}">
+    <span class="tag">${i + 1}</span><span class="n">${esc(p.name)}${p.id === myId ? '（你）' : ''}</span>
+    ${extra ? extra(p) : ''}<span class="s">${p.score}</span></li>`).join('');
+}
+function renderWait() {
+  board($('wPlayers'), players, p => `<span class="tag ${p.ready ? 'ok' : ''}">${p.ready ? '準備好了' : '還沒準備'}</span>`);
+  $('wTitle').textContent = `等待開始（${players.length} 人）`;
+  $('bReady').disabled = !!players.find(p => p.id === myId && p.ready);
+  if (isHost) {
+    $('bStart').hidden = false;
+    $('bStart').disabled = pool.length < 4;
+    $('bStart').textContent = pool.length < 4 ? '先載入歌單才能開始' : '開始遊戲';
+  }
+}
+
+// ---------- 訊息 ----------
+function bcast(m) { for (const c of conns.values()) if (c.open) c.send(m); onMsg(m); }
+function toHost(m) { if (isHost) hostHandle(myId, m); else if (hostConn && hostConn.open) hostConn.send(m); }
+
+// 所有人收到房主的訊息
+function onMsg(m) {
+  if (m.t === 'players') { players = m.players; if (!$('vWait').hidden || (!cur && $('vEnd').hidden)) renderWait(); }
+  if (m.t === 'round') {
+    cur = { i: m.i, n: m.n, opts: m.opts, picked: -1, dur: m.dur };
+    if (isHost) show('vSetup', 'vRound'); else show('vRound');
+    $('vSetup').hidden = true;
+    $('rNum').textContent = `第 ${m.i + 1} 題`;
+    $('rGoal').textContent = `先到 ${m.goal} 分獲勝`;
+    $('rHint').textContent = '這是哪一首歌？';
+    $('rInfo').textContent = ''; $('rBoard').hidden = true;
+    $('art').style.backgroundImage = '';
+    $('opts').innerHTML = m.opts.map((o, i) => `<button type="button" data-i="${i}">${esc(o)}</button>`).join('');
+    const bar = $('tbar'); bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)';
+    requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `transform ${m.dur}s linear`; bar.style.transform = 'scaleX(0)'; }));
+    playClip(m.url, m.off, m.dur);
+    status('');
+  }
+  if (m.t === 'reveal') {
+    const bs = $('opts').querySelectorAll('button');
+    bs.forEach((b, i) => { b.disabled = true; if (i === m.ans) b.classList.add('right'); else if (i === cur?.picked) b.classList.add('wrong'); });
+    $('rHint').textContent = cur && cur.picked === m.ans ? '答對了！' : '答案揭曉';
+    $('rInfo').textContent = `${m.title} — ${m.artist}`;
+    if (/^https:\/\//.test(m.art)) $('art').style.backgroundImage = `url("${m.art}")`;
+    players = m.players;
+    $('rBoard').hidden = false;
+    board($('rBoard'), players, p => `<span class="g">${m.gain[p.id] ? '+' + m.gain[p.id] : ''}</span>`);
+  }
+  if (m.t === 'end') {
+    clearTimeout(stopT); au.pause(); spin(false); cur = null;
+    players = m.players;
+    show('vEnd'); board($('eBoard'), players);
+    const best = Math.max(0, ...players.map(p => p.score));
+    const tops = players.filter(p => p.score === best);
+    $('eTitle').textContent = tops.length === 1 ? `${tops[0].name} 獲勝！` : `平手！（${tops.map(p => p.name).join('、')}）`;
+    $('bAgain').hidden = !isHost;
+  }
+}
+$('opts').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !cur || cur.picked >= 0) return;
+  cur.picked = +b.dataset.i; b.classList.add('pick');
+  for (const x of $('opts').querySelectorAll('button')) x.disabled = true;
+  const ms = playStart ? performance.now() - playStart : cur.dur * 1000;
+  toHost({ t: 'ans', i: cur.i, pick: cur.picked, ms: Math.round(ms) });
+  $('rHint').textContent = '已作答，等其他人…';
+});
+
+// ---------- 房主邏輯 ----------
+function pushPlayers() { bcast({ t: 'players', players }); }
+function hostHandle(id, m) {
+  if (m.t === 'hello') {
+    const name = String(m.name || '玩家').slice(0, 10);
+    if (!players.find(p => p.id === id)) players.push({ id, name, ready: false, score: 0 });
+    pushPlayers();
+  }
+  if (m.t === 'ready') { const p = players.find(p => p.id === id); if (p) { p.ready = true; pushPlayers(); } }
+  if (m.t === 'ans' && game && game.phase === 'ask' && m.i === game.i && !(id in game.ans)) {
+    const pick = m.pick | 0, ms = Math.max(0, Math.min(game.dur * 1000, +m.ms || 0));
+    game.ans[id] = { pick, ms };
+    if (players.every(p => p.id in game.ans)) reveal();
+  }
+}
+function startGame() {
+  for (const p of players) p.score = 0;
+  game = { order: shuffle([...pool.keys()]), i: -1, n: pool.length, goal: +$('target').value, dur: +$('secs').value, phase: 'idle', ans: {}, t: 0 };
+  pushPlayers();
+  nextRound();
+}
+function nextRound() {
+  game.i++;
+  // 有人達到獲勝分數，或歌用完了，就結束
+  if (players.some(p => p.score >= game.goal) || game.i >= game.n) { game.phase = 'end'; bcast({ t: 'end', players }); return; }
+  const song = pool[game.order[game.i]];
+  const others = shuffle(pool.filter(s => key(s.title) !== key(song.title))).slice(0, 3).map(s => s.title);
+  const opts = shuffle([song.title, ...others]);
+  game.ans = {}; game.phase = 'ask'; game.song = song; game.answer = opts.indexOf(song.title);
+  const off = 5 + Math.floor(Math.random() * Math.max(1, 25 - game.dur - 5));
+  bcast({ t: 'round', i: game.i, n: game.n, goal: game.goal, opts, url: song.url, off, dur: game.dur });
+  game.t = setTimeout(reveal, (game.dur + 2.5) * 1000);
+}
+function reveal() {
+  if (!game || game.phase !== 'ask') return;
+  clearTimeout(game.t); game.phase = 'reveal';
+  const gain = {};
+  for (const p of players) {
+    const a = game.ans[p.id];
+    if (a && a.pick === game.answer) { gain[p.id] = 1; p.score += 1; }
+  }
+  const s = game.song;
+  bcast({ t: 'reveal', ans: game.answer, title: s.title, artist: s.artist, art: s.art, players, gain });
+  game.t = setTimeout(nextRound, players.some(p => p.score >= game.goal) ? 2500 : 5000);
+}
+
+// ---------- 開房 / 加入 ----------
+function setName() {
+  myName = ($('nm').value.trim() || '我').slice(0, 10);
+  try { localStorage.setItem('guess', JSON.stringify({ n: $('nm').value, a: $('artists').value, s: $('songs').value })); } catch (e) {}
+}
+function host() {
+  if (!window.Peer) { status('連線元件載入失敗，請重新整理。'); return; }
+  setName(); isHost = true; myId = 'host';
+  players = [{ id: 'host', name: myName, ready: false, score: 0 }];
+  const code = rnd();
+  peer = new Peer(PFX + code, PEER_OPTS);
+  status('建立房間中…');
+  peer.on('open', () => {
+    $('sCode').textContent = code;
+    $('sLink').value = location.origin + location.pathname + '#' + code;
+    show('vSetup', 'vWait'); renderWait(); status('先按「載入歌單」，再按「我準備好了」。');
+  });
+  peer.on('connection', c => {
+    c.on('open', () => conns.set(c.peer, c));
+    c.on('data', m => m && typeof m.t === 'string' && hostHandle(c.peer, m));
+    c.on('close', () => { conns.delete(c.peer); players = players.filter(p => p.id !== c.peer); pushPlayers(); if (game && game.phase === 'ask' && players.every(p => p.id in game.ans)) reveal(); });
+  });
+  peer.on('error', e => status(e.type === 'unavailable-id' ? '代碼撞到了，請重新整理再開一次。' : '連線錯誤：' + e.type));
+}
+function join(code) {
+  if (!window.Peer) { status('連線元件載入失敗，請重新整理。'); return; }
+  code = code.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,6}$/.test(code)) { status('請輸入 4 碼的房間代碼。'); return; }
+  setName(); isHost = false;
+  peer = new Peer(PEER_OPTS);
+  status('連線中…');
+  peer.on('open', id => {
+    myId = id;
+    hostConn = peer.connect(PFX + code, { reliable: true, serialization: 'json' });
+    hostConn.on('open', () => { hostConn.send({ t: 'hello', name: myName }); show('vWait'); status('已加入！按「我準備好了」等房主開始。'); });
+    hostConn.on('data', m => m && typeof m.t === 'string' && onMsg(m));
+    hostConn.on('close', () => { status('和房主的連線中斷了。'); });
+    setTimeout(() => { if (!hostConn.open) status('連不上。請確認房主的畫面還開著，或兩邊換成同一個 Wi-Fi／手機熱點再試。'); }, 25000);
+  });
+  peer.on('error', e => status(e.type === 'peer-unavailable' ? '找不到這個房間，請確認代碼。' : '連線失敗：' + e.type));
+}
+function leave() {
+  try { peer && peer.destroy(); } catch (e) {}
+  peer = null; hostConn = null; conns.clear(); players = []; game = null; cur = null;
+  clearTimeout(stopT); au.pause(); spin(false);
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  show('vLobby'); status('');
+}
+
+$('bHost').addEventListener('click', host);
+$('bJoin').addEventListener('click', () => join($('code').value));
+$('bLoad').addEventListener('click', () => { setName(); loadPool(); });
+$('bReady').addEventListener('click', () => { unlock(); toHost({ t: 'ready' }); $('bReady').disabled = true; });
+$('bStart').addEventListener('click', () => {
+  if (pool.length < 4) return;
+  if (!unlocked) unlock();
+  const me = players.find(p => p.id === myId); if (me) me.ready = true;
+  startGame();
+});
+$('bAgain').addEventListener('click', () => { show('vSetup', 'vWait'); renderWait(); });
+$('bLeave').addEventListener('click', leave);
+$('bCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('sLink').value); $('bCopy').textContent = '已複製'; } catch (e) { $('sLink').select(); }
+});
+try {
+  const s = JSON.parse(localStorage.getItem('guess') || '{}');
+  if (s.n) $('nm').value = s.n;
+  if (s.a) $('artists').value = s.a;
+  if (s.s) $('songs').value = s.s;
+} catch (e) {}
+if (/^#[A-Za-z0-9]{4,6}$/.test(location.hash)) {
+  $('code').value = location.hash.slice(1).toUpperCase();
+  status('朋友邀請你加入房間 ' + $('code').value + '，輸入名字後按「加入房間」。');
+}
+if (!window.Peer) status('連線元件載入失敗，請重新整理。');
+}
+</script>
+</body>
+</html>
