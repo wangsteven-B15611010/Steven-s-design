@@ -17,6 +17,8 @@ header{padding:14px max(4vw,16px) 6px;display:flex;align-items:baseline;gap:14px
 h1{margin:0;font:400 clamp(28px,5vw,44px)/1.05 "Russo One","Noto Sans TC",sans-serif;letter-spacing:.02em}
 h1 b{color:var(--acc);font-weight:400}
 header p{margin:0;color:var(--soft)}
+.tolink{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:6px;border-radius:12px;background:#0f3b3a;color:#f2c14e;font-weight:700;text-decoration:none;border:2px solid #f2c14e}
+.tolink:focus-visible{outline:3px solid #fff;outline-offset:2px}
 main{padding:0 max(4vw,16px) 24px;max-width:1240px;margin:0 auto}
 .cab{touch-action:none;position:relative;border-radius:18px;padding:10px;background:linear-gradient(#3a1d2c,#24121b);box-shadow:0 0 0 2px #4b2638,0 18px 40px #0008}
 canvas{display:block;width:100%;aspect-ratio:16/9;border-radius:10px;background:#000;touch-action:none}
@@ -86,6 +88,7 @@ kbd{font:700 13px "Russo One",monospace;background:#3a1d2c;border-radius:6px;pad
           <label>或輸入朋友的房間代碼<input id="code" maxlength="6" placeholder="例如：K7Q2"></label>
         </div>
         <button id="join" type="button">加入房間</button>
+        <a class="tolink" href="guess/">🎵 去玩連線猜歌 →</a>
         <p class="note" id="netnote"></p>
       </div>
     </div>
