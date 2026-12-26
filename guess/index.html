@@ -111,8 +111,8 @@ summary{cursor:pointer;font-weight:700}
           <label>獲勝分數（答對一題 1 分）<select id="target"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
           <label>每題秒數<select id="secs"><option>8</option><option selected>12</option><option>15</option><option>20</option></select></label>
         </div>
-        <button id="bLoad" type="button">載入歌單</button>
-        <p class="muted" id="poolInfo">還沒載入歌單。</p>
+        <button id="bLoad" type="button">重新載入歌單（改了歌手後按）</button>
+        <p class="muted" id="poolInfo">歌單載入中…</p>
       </div>
 
       <!-- 等待區（所有人） -->
@@ -251,11 +251,11 @@ async function loadPool() {
   const artists = $('artists').value.split('\n').map(s => s.trim()).filter(Boolean);
   const songs = $('songs').value.split('\n').map(s => s.trim()).filter(Boolean);
   const seen = new Set(), out = [];
-  const add = r => {
+  const add = (r, grp) => {
     if (!r.previewUrl || !r.trackName) return;
     const k = key(r.trackName);
     if (!k || seen.has(k)) return;
-    seen.add(k); out.push(toSong(r));
+    seen.add(k); out.push({ ...toSong(r), grp: grp || r.artistName });
   };
   $('bLoad').disabled = true;
   let done = 0; const failed = [];
@@ -263,12 +263,12 @@ async function loadPool() {
     $('poolInfo').textContent = `搜尋中：${a}（${++done}/${artists.length + songs.length}）`;
     try {
       const rs = await search({ term: a, attribute: 'artistTerm', limit: 200 });
-      for (const r of rs) if ((r.artistName || '').includes(a) && !BAD.test(r.trackName) && !BAD.test(r.collectionName || '')) add(r);
+      for (const r of rs) if ((r.artistName || '').includes(a) && !BAD.test(r.trackName) && !BAD.test(r.collectionName || '')) add(r, a);
     } catch (e) { failed.push(a); }
   }
   for (const s of songs) {
     $('poolInfo').textContent = `搜尋中：${s}（${++done}/${artists.length + songs.length}）`;
-    try { const rs = await search({ term: s, limit: 5 }); if (rs[0]) add(rs[0]); else failed.push(s + '（找不到）'); } catch (e) { failed.push(s); }
+    try { const rs = await search({ term: s, limit: 5 }); if (rs[0]) add(rs[0], artists.find(a => (rs[0].artistName || '').includes(a)) || rs[0].artistName); else failed.push(s + '（找不到）'); } catch (e) { failed.push(s); }
   }
   pool = out;
   $('bLoad').disabled = false;
@@ -372,7 +372,11 @@ function nextRound() {
   // 有人達到獲勝分數，或歌用完了，就結束
   if (players.some(p => p.score >= game.goal) || game.i >= game.n) { game.phase = 'end'; bcast({ t: 'end', players }); return; }
   const song = pool[game.order[game.i]];
-  const others = shuffle(pool.filter(s => key(s.title) !== key(song.title))).slice(0, 3).map(s => s.title);
+  // 四個選項至少三個是同一位歌手的歌（含答案）
+  const notAns = s => key(s.title) !== key(song.title);
+  const same = shuffle(pool.filter(s => s.grp === song.grp && notAns(s))).slice(0, 2);
+  const rest = shuffle(pool.filter(s => notAns(s) && !same.includes(s)));
+  const others = [...same, ...rest].slice(0, 3).map(s => s.title);
   const opts = shuffle([song.title, ...others]);
   game.ans = {}; game.phase = 'ask'; game.song = song; game.answer = opts.indexOf(song.title);
   const off = 5 + Math.floor(Math.random() * Math.max(1, 25 - game.dur - 5));
@@ -407,7 +411,8 @@ function host() {
   peer.on('open', () => {
     $('sCode').textContent = code;
     $('sLink').value = location.origin + location.pathname + '#' + code;
-    show('vSetup', 'vWait'); renderWait(); status('先按「載入歌單」，再按「我準備好了」。');
+    show('vSetup', 'vWait'); renderWait(); status('歌單自動載入中，改了歌手可以再按「載入歌單」。');
+    if (pool.length < 4) loadPool();
   });
   peer.on('connection', c => {
     c.on('open', () => conns.set(c.peer, c));
