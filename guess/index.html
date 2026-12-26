@@ -219,6 +219,28 @@ function itunes(params) {
     document.head.appendChild(s);
   });
 }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Apple 偶爾會隨機拒絕（403），所以失敗就等一下再試；結果存在本機，下次不用再搜尋
+async function search(params) {
+  const ck = 'gq:' + JSON.stringify(params);
+  try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now() - c.t < 7 * 864e5) return c.r; } catch (e) {}
+  const q = new URLSearchParams({ ...params, media: 'music', entity: 'song', country: 'tw' });
+  let last;
+  for (let n = 0; n < 4; n++) {
+    if (n) await sleep(1500 * n);
+    try {
+      const res = await fetch('https://itunes.apple.com/search?' + q);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const r = (await res.json()).results || [];
+      try { localStorage.setItem(ck, JSON.stringify({ t: Date.now(), r: r.map(x => ({ trackName: x.trackName, artistName: x.artistName, collectionName: x.collectionName, previewUrl: x.previewUrl, artworkUrl100: x.artworkUrl100 })) })); } catch (e) {}
+      return r;
+    } catch (e) {
+      last = e;
+      if (e instanceof TypeError) { try { return await itunes(params); } catch (e2) { last = e2; } }
+    }
+  }
+  throw last;
+}
 const BAD = /live|伴奏|inst|remix|karaoke|demo|版\)|ver\.|version|acoustic|演唱會/i;
 const key = t => t.replace(/[（(\[【].*?[)）\]】]/g, '').replace(/\s+/g, '').toLowerCase();
 function toSong(r) {
@@ -236,21 +258,22 @@ async function loadPool() {
     seen.add(k); out.push(toSong(r));
   };
   $('bLoad').disabled = true;
-  let done = 0;
+  let done = 0; const failed = [];
   for (const a of artists) {
     $('poolInfo').textContent = `搜尋中：${a}（${++done}/${artists.length + songs.length}）`;
     try {
-      const rs = await itunes({ term: a, attribute: 'artistTerm', limit: 200 });
+      const rs = await search({ term: a, attribute: 'artistTerm', limit: 200 });
       for (const r of rs) if ((r.artistName || '').includes(a) && !BAD.test(r.trackName) && !BAD.test(r.collectionName || '')) add(r);
-    } catch (e) { status(`搜尋「${a}」失敗，略過。`); }
+    } catch (e) { failed.push(a); }
   }
   for (const s of songs) {
     $('poolInfo').textContent = `搜尋中：${s}（${++done}/${artists.length + songs.length}）`;
-    try { const rs = await itunes({ term: s, limit: 5 }); if (rs[0]) add(rs[0]); } catch (e) {}
+    try { const rs = await search({ term: s, limit: 5 }); if (rs[0]) add(rs[0]); else failed.push(s + '（找不到）'); } catch (e) { failed.push(s); }
   }
   pool = out;
   $('bLoad').disabled = false;
-  $('poolInfo').textContent = pool.length >= 4 ? `已載入 ${pool.length} 首歌。` : `只找到 ${pool.length} 首，至少要 4 首，請多加幾位歌手。`;
+  const fail = failed.length ? `（搜尋失敗：${failed.join('、')}，可以再按一次「載入歌單」重試）` : '';
+  $('poolInfo').textContent = (pool.length >= 4 ? `已載入 ${pool.length} 首歌。` : `只找到 ${pool.length} 首，至少要 4 首。`) + fail;
   renderWait();
 }
 
