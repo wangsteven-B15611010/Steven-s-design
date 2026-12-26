@@ -375,7 +375,15 @@ function hostHandle(id, m) {
 }
 function startGame() {
   for (const p of players) p.score = 0;
-  game = { order: shuffle([...pool.keys()]), i: -1, n: pool.length, goal: +$('target').value, dur: +$('secs').value, phase: 'idle', ans: {}, t: 0 };
+  // 每位歌手的歌各自洗牌，再輪流出題，四位歌手平均出現
+  const groups = {};
+  shuffle([...pool.keys()]).forEach(k => (groups[pool[k].grp] ||= []).push(k));
+  const lists = shuffle(Object.values(groups)), order = [];
+  for (let r = 0; lists.some(l => l.length); r++) {
+    if (r % lists.length === 0) shuffle(lists);
+    const l = lists[r % lists.length]; if (l.length) order.push(l.pop());
+  }
+  game = { order, i: -1, n: pool.length, goal: +$('target').value, dur: +$('secs').value, phase: 'idle', ans: {}, t: 0 };
   pushPlayers();
   nextRound();
 }
