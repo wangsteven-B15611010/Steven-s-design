@@ -247,9 +247,17 @@ function toSong(r) {
   return { title: r.trackName.replace(/\s*[（(].*?[)）]\s*/g, ' ').trim() || r.trackName, artist: r.artistName,
     url: r.previewUrl, art: (r.artworkUrl100 || '').replace('100x100', '300x300') };
 }
+// 預設歌手的歌已經先整理在 songs.json，直接讀，不用搜尋
+let bundled = null;
+async function getBundled() {
+  if (!bundled) { try { bundled = await (await fetch('songs.json')).json(); } catch (e) { bundled = { artists: [], songs: [] }; } }
+  return bundled;
+}
 async function loadPool() {
   const artists = $('artists').value.split('\n').map(s => s.trim()).filter(Boolean);
   const songs = $('songs').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const b = await getBundled();
+  const fromFile = artists.filter(a => b.artists.includes(a));
   const seen = new Set(), out = [];
   const add = (r, grp) => {
     if (!r.previewUrl || !r.trackName) return;
@@ -259,21 +267,25 @@ async function loadPool() {
   };
   $('bLoad').disabled = true;
   let done = 0; const failed = [];
-  for (const a of artists) {
-    $('poolInfo').textContent = `搜尋中：${a}（${++done}/${artists.length + songs.length}）`;
+  for (const s of b.songs) if (fromFile.includes(s.grp) && !seen.has(key(s.title))) { seen.add(key(s.title)); out.push(s); }
+  const toSearch = artists.filter(a => !fromFile.includes(a));
+  for (const a of toSearch) {
+    $('poolInfo').textContent = `搜尋中：${a}（${++done}/${toSearch.length + songs.length}）`;
     try {
       const rs = await search({ term: a, attribute: 'artistTerm', limit: 200 });
       for (const r of rs) if ((r.artistName || '').includes(a) && !BAD.test(r.trackName) && !BAD.test(r.collectionName || '')) add(r, a);
     } catch (e) { failed.push(a); }
   }
   for (const s of songs) {
-    $('poolInfo').textContent = `搜尋中：${s}（${++done}/${artists.length + songs.length}）`;
+    $('poolInfo').textContent = `搜尋中：${s}（${++done}/${toSearch.length + songs.length}）`;
     try { const rs = await search({ term: s, limit: 5 }); if (rs[0]) add(rs[0], artists.find(a => (rs[0].artistName || '').includes(a)) || rs[0].artistName); else failed.push(s + '（找不到）'); } catch (e) { failed.push(s); }
   }
   pool = out;
   $('bLoad').disabled = false;
+  const cnt = {}; for (const x of out) cnt[x.grp] = (cnt[x.grp] || 0) + 1;
+  const per = Object.entries(cnt).map(([k, v]) => `${k} ${v}`).join('、');
   const fail = failed.length ? `（搜尋失敗：${failed.join('、')}，可以再按一次「載入歌單」重試）` : '';
-  $('poolInfo').textContent = (pool.length >= 4 ? `已載入 ${pool.length} 首歌。` : `只找到 ${pool.length} 首，至少要 4 首。`) + fail;
+  $('poolInfo').textContent = (pool.length >= 4 ? `已載入 ${pool.length} 首歌（${per}）。` : `只找到 ${pool.length} 首，至少要 4 首。`) + fail;
   renderWait();
 }
 
