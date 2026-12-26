@@ -213,6 +213,8 @@ const BROKERS = [
   { url: 'wss://broker.emqx.io:8084/mqtt' },
   { url: 'wss://broker.hivemq.com:8884/mqtt' },
 ];
+// 測試用：網址加 ?broker=ws://... 就只連那一台
+if (/[?&]broker=/.test(location.search)) BROKERS.splice(0, BROKERS.length, { url: new URLSearchParams(location.search).get('broker') });
 const TOP = 'twguess-k3v6/';
 let links = [], seen = new Set(), room = '', beatT = 0;
 const lastSeen = new Map();       // 房主用：玩家 id -> 最後收到訊息的時間
