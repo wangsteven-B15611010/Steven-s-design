@@ -181,8 +181,9 @@ summary{cursor:pointer;font-weight:700}
         <div class="podium" id="podium"></div>
         <div class="floor"></div>
         <ul class="board" id="eBoard"></ul>
+        <p class="muted" id="eAgain" style="text-align:center"></p>
         <div class="row">
-        <button class="go" id="bAgain" type="button" hidden>再玩一場</button>
+        <button class="go" id="bAgain" type="button">再玩一場</button>
         <button id="bLeave" type="button">回到大廳</button>
         </div>
       </div>
@@ -378,6 +379,12 @@ function board(el, list, extra, cls, sub) {
     <span class="tag">${i + 1}</span><span class="n">${esc(p.name)}${p.id === myId ? '（你）' : ''}${sub ? `<small>${esc(sub(p))}</small>` : ''}</span>
     ${extra ? extra(p) : ''}<span class="s">${p.score}</span></li>`).join('');
 }
+function againNote() {
+  const nm = p => p.id === myId ? '你' : p.name;
+  const yes = players.filter(p => p.ready), no = players.filter(p => !p.ready);
+  $('eAgain').textContent = !yes.length ? '全部人都按「再玩一場」就會自動開始下一場。'
+    : no.length ? `已按再玩一場：${yes.map(nm).join('、')}（${yes.length}/${players.length}），還在等：${no.map(nm).join('、')}` : '大家都按了，馬上開始！';
+}
 function renderWait() {
   board($('wPlayers'), players, p => `<span class="tag ${p.ready ? 'ok' : ''}">${p.ready ? '準備好了' : '還沒準備'}</span>`);
   $('wTitle').textContent = `等待開始（${players.length} 人）`;
@@ -395,9 +402,11 @@ function toHost(m) { if (isHost) hostHandle(myId, m); else if (hostConn && hostC
 
 // 所有人收到房主的訊息
 function onMsg(m) {
-  if (m.t === 'players') { players = m.players; if (!$('vWait').hidden || (!cur && $('vEnd').hidden)) renderWait(); }
+  if (m.t === 'note') status(m.text);
+  if (m.t === 'players') { players = m.players; if (!$('vWait').hidden || (!cur && $('vEnd').hidden)) renderWait(); if (!$('vEnd').hidden) againNote(); }
   if (m.t === 'round') {
     cur = { i: m.i, n: m.n, opts: m.opts, picked: -1, dur: m.dur };
+    document.querySelector('.stage').classList.remove('ending');
     if (isHost) show('vSetup', 'vRound'); else show('vRound');
     $('vSetup').hidden = true;
     $('rNum').textContent = `第 ${m.i + 1} 題`;
@@ -459,7 +468,7 @@ function onMsg(m) {
     const best = Math.max(0, ...players.map(p => p.score));
     const tops = players.filter(p => p.score === best);
     $('eTitle').textContent = tops.length === 1 ? `${tops[0].name} 獲勝！` : `平手！（${tops.map(p => p.name).join('、')}）`;
-    $('bAgain').hidden = !isHost;
+    $('bAgain').hidden = false; $('bAgain').disabled = false; $('bAgain').textContent = '再玩一場'; againNote();
   }
 }
 $('opts').addEventListener('click', e => {
@@ -479,12 +488,29 @@ function hostHandle(id, m) {
     if (!players.find(p => p.id === id)) players.push({ id, name, ready: false, score: 0 });
     pushPlayers();
   }
-  if (m.t === 'ready') { const p = players.find(p => p.id === id); if (p) { p.ready = true; pushPlayers(); } }
+  if (m.t === 'ready') { const p = players.find(p => p.id === id); if (p) { p.ready = true; pushPlayers(); maybeRematch(); } }
+  if (m.t === 'bye') dropPlayer(id);
   if (m.t === 'ans' && game && game.phase === 'ask' && m.i === game.i && !(id in game.ans)) {
     const pick = m.pick | 0, ms = Math.max(0, Math.min(game.dur * 1000, +m.ms || 0));
     game.ans[id] = { pick, ms };
     if (players.every(p => p.id in game.ans)) reveal();
   }
+}
+// 一場結束後：每個人都按了「再玩一場」就自動開始；按「回到大廳」的人會離開房間
+function maybeRematch() {
+  if (!game || game.phase !== 'end' || !players.length || !players.every(p => p.ready)) return;
+  game.phase = 'starting';
+  bcast({ t: 'note', text: '大家都按了再玩一場，3 秒後開始！' });
+  setTimeout(() => { if (game && game.phase === 'starting') startGame(); }, 3000);
+}
+function dropPlayer(id) {
+  const c = conns.get(id); conns.delete(id);
+  const p = players.find(p => p.id === id);
+  players = players.filter(p => p.id !== id);
+  if (p) { bcast({ t: 'note', text: `${p.name} 離開了房間。` }); pushPlayers(); }
+  if (game && game.phase === 'ask' && players.every(p => p.id in game.ans)) reveal();
+  maybeRematch();
+  try { c && c.close(); } catch (e) {}
 }
 function startGame() {
   for (const p of players) p.score = 0;
@@ -503,7 +529,7 @@ function startGame() {
 function nextRound() {
   game.i++;
   // 有人達到獲勝分數，或歌用完了，就結束
-  if (players.some(p => p.score >= game.goal) || game.i >= game.n) { game.phase = 'end'; bcast({ t: 'end', players }); return; }
+  if (players.some(p => p.score >= game.goal) || game.i >= game.n) { game.phase = 'end'; for (const p of players) p.ready = false; bcast({ t: 'end', players }); return; }
   const song = pool[game.order[game.i]];
   // 四個選項至少三個是同一位歌手的歌（含答案）
   const notAns = s => key(s.title) !== key(song.title);
@@ -551,7 +577,7 @@ function host() {
   peer.on('connection', c => {
     c.on('open', () => conns.set(c.peer, c));
     c.on('data', m => m && typeof m.t === 'string' && hostHandle(c.peer, m));
-    c.on('close', () => { conns.delete(c.peer); players = players.filter(p => p.id !== c.peer); pushPlayers(); if (game && game.phase === 'ask' && players.every(p => p.id in game.ans)) reveal(); });
+    c.on('close', () => dropPlayer(c.peer));
   });
   peer.on('error', e => status(e.type === 'unavailable-id' ? '代碼撞到了，請重新整理再開一次。' : '連線錯誤：' + e.type));
 }
@@ -567,12 +593,13 @@ function join(code) {
     hostConn = peer.connect(PFX + code, { reliable: true, serialization: 'json' });
     hostConn.on('open', () => { hostConn.send({ t: 'hello', name: myName }); show('vWait'); status('已加入！按「我準備好了」等房主開始。'); });
     hostConn.on('data', m => m && typeof m.t === 'string' && onMsg(m));
-    hostConn.on('close', () => { status('和房主的連線中斷了。'); });
+    hostConn.on('close', () => { status('房主離開了，房間已關閉。按「回到大廳」。'); $('bAgain').disabled = true; });
     setTimeout(() => { if (!hostConn.open) status('連不上。請確認房主的畫面還開著，或兩邊換成同一個 Wi-Fi／手機熱點再試。'); }, 25000);
   });
   peer.on('error', e => status(e.type === 'peer-unavailable' ? '找不到這個房間，請確認代碼。' : '連線失敗：' + e.type));
 }
 function leave() {
+  try { if (!isHost && hostConn && hostConn.open) hostConn.send({ t: 'bye' }); } catch (e) {}
   document.querySelector('.stage').classList.remove('ending');
   try { peer && peer.destroy(); } catch (e) {}
   peer = null; hostConn = null; conns.clear(); players = []; game = null; cur = null;
@@ -591,7 +618,10 @@ $('bStart').addEventListener('click', () => {
   const me = players.find(p => p.id === myId); if (me) me.ready = true;
   startGame();
 });
-$('bAgain').addEventListener('click', () => { document.querySelector('.stage').classList.remove('ending'); show('vSetup', 'vWait'); renderWait(); });
+$('bAgain').addEventListener('click', () => {
+  unlock(); toHost({ t: 'ready' });
+  $('bAgain').disabled = true; $('bAgain').textContent = '已按，等其他人…';
+});
 $('bLeave').addEventListener('click', leave);
 $('bCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('sLink').value); $('bCopy').textContent = '已複製'; } catch (e) { $('sLink').select(); }
